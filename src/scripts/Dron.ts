@@ -20,6 +20,28 @@ export default class DronComponent implements IScript {
         scene.clearColor = new BABYLON.Color4(0.10, 0.12, 0.16, 1.0);
         scene.ambientColor = new BABYLON.Color3(0.15, 0.16, 0.18);
 
+        // Purgar inmediatamente cualquier cámara residual del template inicial (UniversalCamera a 500m)
+        scene.cameras.slice().forEach(c => {
+            if (c.name !== "dronWorkCam") {
+                try {
+                    c.detachControl();
+                    c.dispose();
+                } catch (e) {
+                    console.warn("Camera cleanup:", e);
+                }
+            }
+        });
+
+        // Eliminar por completo el terreno de 102 km (Ground), cielo (sky) y sol (sun) del template
+        const legacyGround = scene.getMeshByName("ground") || scene.getMeshByName("Ground");
+        if (legacyGround) legacyGround.dispose();
+
+        const legacySky = scene.getMeshByName("sky") || scene.getMeshByName("Sky");
+        if (legacySky) legacySky.dispose();
+
+        const legacySun = scene.getLightByName("sun") || scene.getLightByName("Sun");
+        if (legacySun) legacySun.dispose();
+
         // Desactivar luces duplicadas que queman la mesa si existen
         scene.lights.forEach(l => {
             if (l.name !== "studioKey" && l.name !== "studioFill" && l.name !== "studioRim") {
@@ -71,10 +93,11 @@ export default class DronComponent implements IScript {
         camera.upperRadiusLimit = 3.2;      // Rango amplio de visualización
         camera.minZ = 0.005;                // 5 mm: NUNCA recorta piezas ni la plataforma al acercarse de frente
         camera.maxZ = 80.0;
-        camera.lowerBetaLimit = 0.10;       // Evita giro vertical invertido
-        camera.upperBetaLimit = Math.PI / 2.15; // ~83°: Ángulo de visión natural sin descender del plano de la mesa
-        camera.panningSensibility = 0;      // Mantiene la cámara siempre perfectamente centrada en el dron
+        camera.lowerBetaLimit = 0.18;       // ~10°: Vista superior cenital sin invertir
+        camera.upperBetaLimit = Math.PI / 2.05; // ~87°: Ángulo a ras de mesa sin atravesar la madera
+        camera.panningSensibility = 0;      // Mantiene la cámara siempre fijada al centro exacto del dron
         scene.activeCamera = camera;
+        scene.activeCameras = [camera];
 
         // ================= ILUMINACIÓN DE ESTUDIO / TALLER =================
         const studioKey = new BABYLON.DirectionalLight("studioKey", new BABYLON.Vector3(-1.2, -2.5, 1.0), scene);
@@ -678,7 +701,18 @@ export default class DronComponent implements IScript {
             const isHexa = (protoType === "tarot680");
             const armCount = isHexa ? 6 : 4;
             const armRadius = isRacer ? 0.165 : (isHexa ? 0.34 : 0.275);
-            droneRoot.position.set(0, isRacer ? 0.045 : (isHexa ? 0.235 : 0.225), 0.02);
+            const droneRestY = isRacer ? 0.045 : (isHexa ? 0.235 : 0.225);
+            droneRoot.position.set(0, droneRestY, 0.02);
+
+            // Re-centrar suavemente la cámara en el centro exacto del nuevo modelo
+            const targetY = isRacer ? 0.08 : (isHexa ? 0.26 : 0.24);
+            const targetRadius = isRacer ? 1.25 : (isHexa ? 1.65 : 1.48);
+            if (!isFlightMode && !isIsolatedInspection) {
+                camera.setTarget(new BABYLON.Vector3(0, targetY, 0.02));
+                camera.radius = targetRadius;
+                lastWorkshopCamTarget = new BABYLON.Vector3(0, targetY, 0.02);
+                lastWorkshopCamRadius = targetRadius;
+            }
 
             // --- 1. Chasis Inferior + PDB ---
             const bottomGroup = new BABYLON.TransformNode("bottomGroup", scene);
@@ -1524,6 +1558,12 @@ export default class DronComponent implements IScript {
                 p.isAssembled = true;
             });
             hl.removeAllMeshes();
+            // Prevenir parpadeo o desaparición por frustum culling al rotar la cámara orbital
+            droneRoot.getChildMeshes().forEach((m: any) => {
+                m.alwaysSelectAsActiveMesh = true;
+                m.computeWorldMatrix(true);
+            });
+
             updateLabelsVisibility();
             updateHUD();
             buildPartsDrawerCards();
@@ -2459,6 +2499,11 @@ export default class DronComponent implements IScript {
                         m.isVisible = false;
                         return;
                     }
+                    if (m.name === "ground" || m.name === "Ground" || m.name === "sky" || m.name === "Sky") {
+                        m.setEnabled(false);
+                        m.isVisible = false;
+                        return;
+                    }
                     m.setEnabled(true);
                     m.isVisible = true;
                 });
@@ -2472,26 +2517,29 @@ export default class DronComponent implements IScript {
                     }
                 });
 
-                // Restaurar cámara del taller general
-                const returnTarget = new BABYLON.Vector3(0, 0.12, 0.02);
-                const returnRadius = (lastWorkshopCamRadius && lastWorkshopCamRadius > 0.8 && lastWorkshopCamRadius < 2.2) ? lastWorkshopCamRadius : 1.25;
+                // Restaurar cámara del taller general centrada en el dron activo
+                const isRacer = (activePrototypeId === "drl_racer");
+                const isHexa = (activePrototypeId === "tarot680");
+                const targetY = isRacer ? 0.08 : (isHexa ? 0.26 : 0.24);
+                const returnTarget = new BABYLON.Vector3(0, targetY, 0.02);
+                const returnRadius = (lastWorkshopCamRadius && lastWorkshopCamRadius > 0.8 && lastWorkshopCamRadius < 2.5) ? lastWorkshopCamRadius : (isRacer ? 1.25 : 1.55);
                 const returnAlpha = lastWorkshopCamAlpha || -Math.PI / 2;
                 const returnBeta = lastWorkshopCamBeta || Math.PI / 2.8;
 
                 scene.cameras.forEach(cam => {
-                    if (cam instanceof BABYLON.ArcRotateCamera) {
+                    if (cam.name === "dronWorkCam" && cam instanceof BABYLON.ArcRotateCamera) {
                         cam.setTarget(returnTarget);
                         cam.alpha = returnAlpha;
                         cam.beta = returnBeta;
                         cam.radius = returnRadius;
-                        cam.minZ = 0.02;
+                        cam.minZ = 0.005;
                     }
                 });
                 camera.setTarget(returnTarget);
                 camera.alpha = returnAlpha;
                 camera.beta = returnBeta;
                 camera.radius = returnRadius;
-                camera.minZ = 0.02;
+                camera.minZ = 0.005;
                 scene.activeCamera = camera;
                 scene.activeCameras = [camera];
 
@@ -2876,6 +2924,49 @@ export default class DronComponent implements IScript {
             });
 
             navStack.addControl(btnCat);
+        });
+
+        // Botón Recentrar Cámara en la esquina superior derecha
+        const btnRecenter = new GUI.Rectangle("btnRecenter");
+        btnRecenter.width = "150px";
+        btnRecenter.height = "38px";
+        btnRecenter.cornerRadius = 8;
+        btnRecenter.background = "rgba(10, 20, 38, 0.92)";
+        btnRecenter.color = "#38bdf8";
+        btnRecenter.thickness = 1.5;
+        btnRecenter.horizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_RIGHT;
+        btnRecenter.verticalAlignment = GUI.Control.VERTICAL_ALIGNMENT_TOP;
+        btnRecenter.left = "-195px";
+        btnRecenter.top = "12px";
+        btnRecenter.isPointerBlocker = true;
+        btnRecenter.hoverCursor = "pointer";
+        const txtRecenter = new GUI.TextBlock();
+        txtRecenter.text = "🎯 Recentrar Dron";
+        txtRecenter.color = "#38bdf8";
+        txtRecenter.fontSize = 10.5;
+        txtRecenter.fontStyle = "bold";
+        btnRecenter.addControl(txtRecenter);
+        ui.addControl(btnRecenter);
+
+        const resetCameraToDrone = () => {
+            if (!isIsolatedInspection && !isFlightMode) {
+                const isRacer = (activePrototypeId === "drl_racer");
+                const isHexa = (activePrototypeId === "tarot680");
+                const targetY = isRacer ? 0.08 : (isHexa ? 0.26 : 0.24);
+                camera.setTarget(new BABYLON.Vector3(0, targetY, 0.02));
+                camera.radius = isRacer ? 1.25 : (isHexa ? 1.65 : 1.48);
+                camera.alpha = -Math.PI / 2;
+                camera.beta = Math.PI / 2.8;
+            }
+        };
+
+        btnRecenter.onPointerClickObservable.add(resetCameraToDrone);
+
+        // Doble clic en cualquier lugar del lienzo para recentrar automáticamente
+        scene.onPointerObservable.add((pointerInfo) => {
+            if (pointerInfo.type === BABYLON.PointerEventTypes.POINTERDOUBLETAP) {
+                resetCameraToDrone();
+            }
         });
 
         // Botón de Pantalla Completa en la esquina superior derecha del taller
