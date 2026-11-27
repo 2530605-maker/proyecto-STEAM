@@ -164,27 +164,153 @@ export default class DronComponent implements IScript {
         }
 
         // ================= GENERACIÓN DE MATERIALES REALISTAS (PBR) =================
-        // 1. Fibra de Carbono 3K (Tejido mate con laca transparente ClearCoat epóxica aeroespacial)
+        // 1. Fibra de Carbono 3K Auténtica (Tejido 2x2 Twill con micro-filamentos y ClearCoat aeroespacial)
         const carbonMat = new BABYLON.PBRMaterial("carbonMat", scene);
-        carbonMat.metallic = 0.35;
-        carbonMat.roughness = 0.28;
-        carbonMat.albedoColor = new BABYLON.Color3(0.07, 0.07, 0.08);
+        carbonMat.metallic = 0.45;
+        carbonMat.roughness = 0.26;
+        carbonMat.albedoColor = new BABYLON.Color3(0.06, 0.06, 0.07);
         if (carbonMat.clearCoat) {
             carbonMat.clearCoat.isEnabled = true;
-            carbonMat.clearCoat.intensity = 0.95;
-            carbonMat.clearCoat.roughness = 0.08;
+            carbonMat.clearCoat.intensity = 0.92;
+            carbonMat.clearCoat.roughness = 0.06;
         }
-        const carbonTex = new BABYLON.DynamicTexture("carbonTex", 256, scene, false);
+        const carbonTex = new BABYLON.DynamicTexture("carbonTex", 512, scene, false);
         const cCtx = carbonTex.getContext();
-        for (let x = 0; x < 256; x += 16) {
-            for (let y = 0; y < 256; y += 16) {
-                const isEven = ((x / 16) + (y / 16)) % 2 === 0;
-                cCtx.fillStyle = isEven ? "#141518" : "#222428";
-                cCtx.fillRect(x, y, 16, 16);
+        // Generador procedural de sarga 2x2 (Twill Weave 3K) con micro-hilos anisotrópicos
+        cCtx.fillStyle = "#111215";
+        cCtx.fillRect(0, 0, 512, 512);
+        const towSize = 16;
+        for (let x = 0; x < 512; x += towSize) {
+            for (let y = 0; y < 512; y += towSize) {
+                const cellX = Math.floor(x / towSize);
+                const cellY = Math.floor(y / towSize);
+                const isHorizontal = ((cellX + cellY) % 4 < 2);
+                const baseTone = isHorizontal ? 24 : 36;
+                for (let f = 0; f < towSize; f += 2) {
+                    const gradient = Math.sin((f / towSize) * Math.PI) * 12;
+                    const val = Math.min(255, Math.max(0, Math.round(baseTone + gradient)));
+                    cCtx.fillStyle = `rgb(${val}, ${val + 1}, ${val + 3})`;
+                    if (isHorizontal) {
+                        cCtx.fillRect(x, y + f, towSize, 2);
+                    } else {
+                        cCtx.fillRect(x + f, y, 2, towSize);
+                    }
+                }
+                // Sutiles líneas de separación entre haces de fibra (tows)
+                cCtx.fillStyle = "rgba(4, 5, 6, 0.75)";
+                cCtx.fillRect(x, y, towSize, 1);
+                cCtx.fillRect(x, y, 1, towSize);
             }
         }
         carbonTex.update();
         carbonMat.albedoTexture = carbonTex;
+
+        // Placa de Circuito Impreso PDB / FC (FR-4 Negro Mate con Pistas Doradas ENIG y Serigrafía)
+        const pcbMat = new BABYLON.PBRMaterial("pcbMat", scene);
+        pcbMat.metallic = 0.20;
+        pcbMat.roughness = 0.38;
+        pcbMat.albedoColor = new BABYLON.Color3(0.08, 0.09, 0.10);
+        const pcbTex = new BABYLON.DynamicTexture("pcbTex", 512, scene, false);
+        const pCtx = pcbTex.getContext();
+        pCtx.fillStyle = "#0c0e12";
+        pCtx.fillRect(0, 0, 512, 512);
+        // Trazado de pistas de cobre serigrafiadas doradas (ENIG Gold Traces)
+        pCtx.strokeStyle = "#c89b3c";
+        pCtx.lineWidth = 3;
+        for (let i = 0; i < 18; i++) {
+            pCtx.beginPath();
+            const sx = 40 + (i * 24);
+            pCtx.moveTo(sx, 40);
+            pCtx.lineTo(sx + 30, 120);
+            pCtx.lineTo(sx + 30, 390);
+            pCtx.lineTo(sx, 470);
+            pCtx.stroke();
+        }
+        // Pads dorados de soldadura para variadores y alimentación
+        pCtx.fillStyle = "#d4af37";
+        for (let px of [60, 120, 380, 440]) {
+            for (let py of [60, 100, 400, 440]) {
+                pCtx.fillRect(px, py, 26, 18);
+            }
+        }
+        // Serigrafía técnica blanca
+        pCtx.fillStyle = "rgba(240, 245, 255, 0.85)";
+        pCtx.font = "bold 16px monospace";
+        pCtx.fillText("BAT+ [6S 25.2V]", 80, 240);
+        pCtx.fillText("GND [MAIN]", 80, 270);
+        pCtx.fillText("STM32F722 • 8K/8K DSHOT1200", 180, 255);
+        pcbTex.update();
+        pcbMat.albedoTexture = pcbTex;
+
+        // Contactos Chapados en Oro 24K (Pines XT60, Conectores SMA, Pads)
+        const goldContactMat = new BABYLON.PBRMaterial("goldContactMat", scene);
+        goldContactMat.metallic = 0.98;
+        goldContactMat.roughness = 0.12;
+        goldContactMat.albedoColor = new BABYLON.Color3(0.96, 0.82, 0.32);
+
+        // Titanio Grado 5 / Hardware M3 con sutil brillo irisado
+        const titaniumMat = new BABYLON.PBRMaterial("titaniumMat", scene);
+        titaniumMat.metallic = 0.94;
+        titaniumMat.roughness = 0.20;
+        titaniumMat.albedoColor = new BABYLON.Color3(0.68, 0.70, 0.74);
+
+        // TPU 95A Flexible Rojo (Protectores de brazo, Aleta dorsal, Canopia)
+        const tpuRedMat = new BABYLON.PBRMaterial("tpuRedMat", scene);
+        tpuRedMat.metallic = 0.04;
+        tpuRedMat.roughness = 0.48;
+        tpuRedMat.albedoColor = new BABYLON.Color3(0.88, 0.08, 0.12);
+
+        // TPU 95A Flexible Negro (Soportes antivibración, Almohadillas)
+        const tpuBlackMat = new BABYLON.PBRMaterial("tpuBlackMat", scene);
+        tpuBlackMat.metallic = 0.04;
+        tpuBlackMat.roughness = 0.52;
+        tpuBlackMat.albedoColor = new BABYLON.Color3(0.10, 0.11, 0.13);
+
+        // Cristal Óptico Multicapa de Lente FPV con reflejo verde esmeralda / cian
+        const lensGlassMat = new BABYLON.PBRMaterial("lensGlassMat", scene);
+        lensGlassMat.metallic = 0.10;
+        lensGlassMat.roughness = 0.02;
+        lensGlassMat.albedoColor = new BABYLON.Color3(0.02, 0.35, 0.45);
+        if (lensGlassMat.clearCoat) {
+            lensGlassMat.clearCoat.isEnabled = true;
+            lensGlassMat.clearCoat.intensity = 1.0;
+            lensGlassMat.clearCoat.roughness = 0.01;
+        }
+
+        // Conector XT60H Amarillo Nylon de alta temperatura
+        const xt60YellowMat = new BABYLON.PBRMaterial("xt60YellowMat", scene);
+        xt60YellowMat.metallic = 0.08;
+        xt60YellowMat.roughness = 0.32;
+        xt60YellowMat.albedoColor = new BABYLON.Color3(0.95, 0.80, 0.08);
+
+        // Batería LiPo 6S Graphene con Placas Laterales de Aluminio y Gráficos Tattu R-Line v5.0
+        const lipoGrapheneMat = new BABYLON.PBRMaterial("lipoGrapheneMat", scene);
+        lipoGrapheneMat.metallic = 0.15;
+        lipoGrapheneMat.roughness = 0.32;
+        const lipoTex = new BABYLON.DynamicTexture("lipoGrapheneTex", 512, scene, false);
+        const lpCtx = lipoTex.getContext();
+        lpCtx.fillStyle = "#0c0d10";
+        lpCtx.fillRect(0, 0, 512, 512);
+        // Franjas de aluminio cepillado de protección lateral
+        lpCtx.fillStyle = "#8a929e";
+        lpCtx.fillRect(10, 10, 492, 50);
+        lpCtx.fillRect(10, 452, 492, 50);
+        // Logotipo y especificaciones de alta competición
+        lpCtx.fillStyle = "#d4af37";
+        lpCtx.font = "bold 34px Arial";
+        lpCtx.fillText("TATTU R-LINE • V5.0", 40, 140);
+        lpCtx.fillStyle = "#ffffff";
+        lpCtx.font = "bold 64px Arial";
+        lpCtx.fillText("1400 mAh", 40, 220);
+        lpCtx.fillStyle = "#ff3b30";
+        lpCtx.font = "bold 44px Arial";
+        lpCtx.fillText("6S1P • 22.2V • 150C", 40, 285);
+        lpCtx.fillStyle = "#94a3b8";
+        lpCtx.font = "bold 26px Arial";
+        lpCtx.fillText("31.08 Wh • 300C BURST (420A)", 40, 340);
+        lpCtx.fillText("GRAPHENE ULTRA-LOW IR CELL", 40, 385);
+        lipoTex.update();
+        lipoGrapheneMat.albedoTexture = lipoTex;
 
         // 2. Aluminio CNC Anodizado Rojo con Anisotropía de Torno CNC
         const redCncMat = new BABYLON.PBRMaterial("redCncMat", scene);
@@ -719,39 +845,116 @@ export default class DronComponent implements IScript {
             bottomGroup.parent = droneRoot;
 
             if (isRacer) {
-                // Chasis unibody True-X 220mm de carbono 3K mate con biselado CNC
-                const baseArm1 = BABYLON.MeshBuilder.CreateBox("baseArm1", { width: 0.32, height: 0.004, depth: 0.036 }, scene);
-                baseArm1.rotation.y = Math.PI / 4;
-                baseArm1.material = carbonMat;
-                baseArm1.parent = bottomGroup;
+                // Fuselaje central monocasco de fibra de carbono 3K (3.0mm) con biseles CNC a 45°
+                const mainPlank = BABYLON.MeshBuilder.CreateBox("fpvBottomPlank", { width: 0.054, height: 0.0035, depth: 0.20 }, scene);
+                mainPlank.material = carbonMat;
+                mainPlank.parent = bottomGroup;
 
-                const baseArm2 = BABYLON.MeshBuilder.CreateBox("baseArm2", { width: 0.32, height: 0.004, depth: 0.036 }, scene);
-                baseArm2.rotation.y = -Math.PI / 4;
-                baseArm2.material = carbonMat;
-                baseArm2.parent = bottomGroup;
+                // Protectores frontales de cámara (Horns) en la placa inferior
+                const hornL = BABYLON.MeshBuilder.CreateBox("camHornL", { width: 0.008, height: 0.0035, depth: 0.035 }, scene);
+                hornL.position.set(-0.022, 0, 0.105);
+                hornL.material = carbonMat;
+                hornL.parent = bottomGroup;
 
-                const centerPlate = BABYLON.MeshBuilder.CreateCylinder("centerPlate", { diameter: 0.13, height: 0.004, tessellation: 16 }, scene);
-                centerPlate.material = carbonMat;
-                centerPlate.parent = bottomGroup;
+                const hornR = BABYLON.MeshBuilder.CreateBox("camHornR", { width: 0.008, height: 0.0035, depth: 0.035 }, scene);
+                hornR.position.set(0.022, 0, 0.105);
+                hornR.material = carbonMat;
+                hornR.parent = bottomGroup;
 
-                const pcbPwr = BABYLON.MeshBuilder.CreateCylinder("pcbPwr", { diameter: 0.085, height: 0.002, tessellation: 16 }, scene);
-                pcbPwr.position.y = 0.003;
-                const pcbPwrMat = new BABYLON.PBRMaterial("pcbPwrMat", scene);
-                pcbPwrMat.metallic = 0.2;
-                pcbPwrMat.albedoColor = new BABYLON.Color3(0.06, 0.35, 0.14);
-                pcbPwr.material = pcbPwrMat;
-                pcbPwr.parent = bottomGroup;
+                // Ranuras pasantes mecanizadas para correas de batería (Battery Strap Slots)
+                [-0.035, 0.035].forEach((slotZ, si) => {
+                    [-0.022, 0.022].forEach((slotX, sxi) => {
+                        const strapGuide = BABYLON.MeshBuilder.CreateBox(`strapGuide_${si}_${sxi}`, { width: 0.006, height: 0.004, depth: 0.022 }, scene);
+                        strapGuide.position.set(slotX, 0.001, slotZ);
+                        strapGuide.material = carbonMat;
+                        strapGuide.parent = bottomGroup;
+                    });
+                });
+
+                // Placa de Circuito Impreso PDB Intermedia con pistas doradas ENIG y pads
+                const pcbBoard = BABYLON.MeshBuilder.CreateBox("pcbBoard", { width: 0.046, height: 0.0018, depth: 0.12 }, scene);
+                pcbBoard.position.set(0, 0.005, -0.01);
+                pcbBoard.material = pcbMat;
+                pcbBoard.parent = bottomGroup;
+
+                // Gran condensador electrolítico Low-ESR 35V 1000µF en la entrada de corriente
+                const pwrCap = BABYLON.MeshBuilder.CreateCylinder("pwrCap", { diameter: 0.0125, height: 0.024, tessellation: 20 }, scene);
+                pwrCap.rotation.z = Math.PI / 2;
+                pwrCap.position.set(0, 0.012, -0.065);
+                const capMat = new BABYLON.PBRMaterial("capMat", scene);
+                capMat.metallic = 0.85;
+                capMat.roughness = 0.25;
+                capMat.albedoColor = new BABYLON.Color3(0.12, 0.13, 0.16);
+                pwrCap.material = capMat;
+                pwrCap.parent = bottomGroup;
+
+                // Tira plateada indicadora de cátodo negativo en el condensador
+                const capStripe = BABYLON.MeshBuilder.CreateBox("capStripe", { width: 0.004, height: 0.024, depth: 0.002 }, scene);
+                capStripe.position.set(-0.006, 0.012, -0.065);
+                capStripe.rotation.z = Math.PI / 2;
+                capStripe.material = steelMat;
+                capStripe.parent = bottomGroup;
+
+                // Cable de alimentación principal de silicona AWG12 hacia la popa
+                [-0.006, 0.006].forEach((cx, ci) => {
+                    const pwrWire = BABYLON.MeshBuilder.CreateCylinder(`pwrWire_${ci}`, { diameter: 0.0045, height: 0.045 }, scene);
+                    pwrWire.position.set(cx, 0.008, -0.095);
+                    pwrWire.rotation.x = Math.PI / 2;
+                    pwrWire.material = (ci === 0) ? wireMatRed : wireMatBlack;
+                    pwrWire.parent = bottomGroup;
+                });
+
+                // Conector XT60H amarillo de nylon de alta temperatura con pines dorados
+                const xt60Body = BABYLON.MeshBuilder.CreateBox("xt60Body", { width: 0.016, height: 0.009, depth: 0.020 }, scene);
+                xt60Body.position.set(0, 0.008, -0.120);
+                xt60Body.material = xt60YellowMat;
+                xt60Body.parent = bottomGroup;
+
+                const xt60Cap = BABYLON.MeshBuilder.CreateBox("xt60Cap", { width: 0.015, height: 0.008, depth: 0.006 }, scene);
+                xt60Cap.position.set(0, 0.008, -0.110);
+                xt60Cap.material = polymerMat;
+                xt60Cap.parent = bottomGroup;
+
+                [-0.004, 0.004].forEach((px, pi) => {
+                    const xtPin = BABYLON.MeshBuilder.CreateCylinder(`xtPin_${pi}`, { diameter: 0.0035, height: 0.008 }, scene);
+                    xtPin.rotation.x = Math.PI / 2;
+                    xtPin.position.set(px, 0.008, -0.126);
+                    xtPin.material = goldContactMat;
+                    xtPin.parent = bottomGroup;
+                });
+
+                // 8 Separadores CNC de Aluminio Anodizado Rojo (Standoffs de 28mm con textura estriada)
+                const standoffCoords = [
+                    { x: -0.020, z: 0.075 }, { x: 0.020, z: 0.075 },
+                    { x: -0.020, z: 0.025 }, { x: 0.020, z: 0.025 },
+                    { x: -0.020, z: -0.025 }, { x: 0.020, z: -0.025 },
+                    { x: -0.020, z: -0.075 }, { x: 0.020, z: -0.075 }
+                ];
+                standoffCoords.forEach((so, idx) => {
+                    const post = BABYLON.MeshBuilder.CreateCylinder(`soPost_${idx}`, { diameter: 0.0055, height: 0.028, tessellation: 16 }, scene);
+                    post.position.set(so.x, 0.016, so.z);
+                    post.material = redCncMat;
+                    post.parent = bottomGroup;
+
+                    // Anillo de moleteado central CNC
+                    const knurl = BABYLON.MeshBuilder.CreateCylinder(`soKnurl_${idx}`, { diameter: 0.0062, height: 0.010, tessellation: 12 }, scene);
+                    knurl.position.set(so.x, 0.016, so.z);
+                    knurl.material = redCncMat;
+                    knurl.parent = bottomGroup;
+
+                    // Tornillo inferior de acero inoxidable M3
+                    const bScrew = BABYLON.MeshBuilder.CreateCylinder(`bScrew_${idx}`, { diameter: 0.006, height: 0.0018, tessellation: 16 }, scene);
+                    bScrew.position.set(so.x, -0.002, so.z);
+                    bScrew.material = titaniumMat;
+                    bScrew.parent = bottomGroup;
+                });
             } else {
                 const plateC = BABYLON.MeshBuilder.CreateCylinder("plateC", { diameter: isHexa ? 0.28 : 0.24, height: 0.003, tessellation: isHexa ? 12 : 8 }, scene);
                 plateC.material = carbonMat;
                 plateC.parent = bottomGroup;
 
-                const pcbLayer = BABYLON.MeshBuilder.CreateCylinder("pcbLayer", { diameter: isHexa ? 0.24 : 0.20, height: 0.0015, tessellation: isHexa ? 12 : 8 }, scene);
+                const pcbLayer = BABYLON.MeshBuilder.CreateCylinder("pcbLayer", { diameter: isHexa ? 0.24 : 0.20, height: 0.0018, tessellation: isHexa ? 12 : 8 }, scene);
                 pcbLayer.position.y = 0.002;
-                const pcbMat = new BABYLON.PBRMaterial("pcbMat", scene);
-                pcbMat.metallic = 0.3;
-                pcbMat.roughness = 0.4;
-                pcbMat.albedoColor = new BABYLON.Color3(0.08, 0.42, 0.18);
                 pcbLayer.material = pcbMat;
                 pcbLayer.parent = bottomGroup;
 
@@ -776,12 +979,12 @@ export default class DronComponent implements IScript {
                 id: 1,
                 key: "chasis_inf",
                 category: "ESTRUCTURA Y DISTRIBUCIÓN ELÉCTRICA",
-                shortTag: isRacer ? "📐 CHASIS RACER4 3K" : "📐 CHASIS INF. + PDB",
-                name: isRacer ? "Chasis Monocasco DRL Racer4 de Competición en Carbono 3K" : (isHexa ? "Chasis Central Tarot 680 Hexa + PDB 250A" : "Placa Inferior ZD550 3K + PDB 160A"),
-                material: "Fibra de Carbono 3K (4.0mm Biselado) + PDB Integrada de Cobre Pesado 2oz",
-                specs: isRacer ? { geometria: "True-X 220mm", espesor: "4.0mm Unibody Carbono 3K", peso: "142g", tornilleria: "Titanio Grado 5 Torx M3" } : { peso: "285g", corrienteMax: "160A", rigidez: "Torsión > 12 Nm/°", tornilleria: "16x Tornillos M3x8mm Titanio Grado 5" },
-                desc: isRacer ? "Placa portante ultraligera monocasco con bajo centro de masa para carreras FPV de alta velocidad." : "Placa portante estructural que canaliza la distribución de alta potencia y sujeta los brazos.",
-                errorReal: "Si el carbono carece de rigidez o tiene delaminación, las vibraciones de alta frecuencia saturarán el filtro notch del giroscopio, provocando sobrecalentamiento destructivo de los motores.",
+                shortTag: isRacer ? "📐 CHASIS FPV 3K + PDB" : "📐 CHASIS INF. + PDB",
+                name: isRacer ? "Placa Inferior FPV Carbono 3K 3mm + PDB ENIG + 8 Standoffs CNC" : (isHexa ? "Chasis Central Tarot 680 Hexa + PDB 250A" : "Placa Inferior ZD550 3K + PDB 160A"),
+                material: "Fibra de Carbono 3K Twill (3.0mm Biselado CNC) + PDB FR-4 ENIG Oro + Aluminio 7075-T6",
+                specs: isRacer ? { geometria: "True-X 220mm", espesor: "3.0mm Carbono 3K Biselado", standoffs: "8x Aluminio CNC Anodizado Rojo M3x28mm", pwr: "XT60H + Condensador 35V 1000µF Low-ESR" } : { peso: "285g", corrienteMax: "160A", rigidez: "Torsión > 12 Nm/°", tornilleria: "16x Tornillos M3x8mm Titanio Grado 5" },
+                desc: isRacer ? "Chasis inferior de alta resistencia con jaula central de separadores CNC y distribución de potencia de cobre pesado." : "Placa portante estructural que canaliza la distribución de alta potencia y sujeta los brazos.",
+                errorReal: "Si el carbono carece de rigidez o tiene micro-fisuras, las vibraciones de alta frecuencia saturarán el filtro notch del giroscopio, provocando calentamiento destructivo de los motores.",
                 group: bottomGroup,
                 benchPos: new BABYLON.Vector3(-0.95, 0.025, -0.32),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
@@ -799,71 +1002,98 @@ export default class DronComponent implements IScript {
                 aNode.parent = armGroup;
 
                 if (isRacer) {
-                    // Brazo de competición perfilado de fibra de carbono biselado
-                    const armStrut = BABYLON.MeshBuilder.CreateBox("armStrut_" + b, { width: 0.14, height: 0.009, depth: 0.022 }, scene);
-                    armStrut.position.x = 0.085;
+                    // 4 Brazos independientes de fibra de carbono 3K macizo de 5.0mm con perfil cónico
+                    const armLength = 0.155;
+                    const armStrut = BABYLON.MeshBuilder.CreateBox("armStrut_" + b, { width: armLength, height: 0.005, depth: 0.022 }, scene);
+                    armStrut.position.x = armLength / 2 + 0.015;
                     armStrut.material = carbonMat;
                     armStrut.parent = aNode;
 
-                    // Chaflanes laterales de borde aerodinámico
-                    const strutBevel = BABYLON.MeshBuilder.CreateBox("strutBevel_" + b, { width: 0.13, height: 0.003, depth: 0.024 }, scene);
-                    strutBevel.position.x = 0.085;
+                    // Chaflán CNC superior de aligeramiento aerodinámico
+                    const strutBevel = BABYLON.MeshBuilder.CreateBox("strutBevel_" + b, { width: armLength - 0.02, height: 0.002, depth: 0.024 }, scene);
+                    strutBevel.position.x = armLength / 2 + 0.015;
+                    strutBevel.position.y = 0.0025;
                     strutBevel.material = carbonMat;
                     strutBevel.parent = aNode;
 
-                    // Micro-matriz de LEDs blancos puntuales en cada brazo (como en la foto de referencia DRL)
-                    for (let ld = 0; ld < 6; ld++) {
-                        const dot = BABYLON.MeshBuilder.CreateSphere("ledDot_" + b + "_" + ld, { diameter: 0.005 }, scene);
-                        dot.position.set(0.038 + ld * 0.018, 0.005, 0);
+                    // Pernos Allen M3 de fijación de titanio en la raíz del brazo
+                    [0.024, 0.042].forEach((rx, rxi) => {
+                        const rBolt = BABYLON.MeshBuilder.CreateCylinder(`armRootBolt_${b}_${rxi}`, { diameter: 0.0055, height: 0.008, tessellation: 16 }, scene);
+                        rBolt.position.set(rx, 0.004, 0);
+                        rBolt.material = titaniumMat;
+                        rBolt.parent = aNode;
+                    });
+
+                    // Cabeza de motor circular de carbono de 32mm con orificio central de 9mm
+                    const motorPad = BABYLON.MeshBuilder.CreateCylinder("motorPad_" + b, { diameter: 0.034, height: 0.005, tessellation: 24 }, scene);
+                    motorPad.position.set(armRadius, 0, 0);
+                    motorPad.material = carbonMat;
+                    motorPad.parent = aNode;
+
+                    const centerShaftHole = BABYLON.MeshBuilder.CreateCylinder("shaftHole_" + b, { diameter: 0.009, height: 0.006, tessellation: 16 }, scene);
+                    centerShaftHole.position.set(armRadius, 0, 0);
+                    centerShaftHole.material = polymerMat;
+                    centerShaftHole.parent = aNode;
+
+                    // 4 Ranuras radiales avellanadas M3 para tornillos de motor (patrón 16x16mm)
+                    const mPatternRadius = 0.008;
+                    for (let sp = 0; sp < 4; sp++) {
+                        const spAng = sp * (Math.PI / 2) + Math.PI / 4;
+                        const slotBolt = BABYLON.MeshBuilder.CreateCylinder(`slotBolt_${b}_${sp}`, { diameter: 0.0035, height: 0.006, tessellation: 12 }, scene);
+                        slotBolt.position.set(armRadius + Math.cos(spAng) * mPatternRadius, 0, Math.sin(spAng) * mPatternRadius);
+                        slotBolt.material = steelMat;
+                        slotBolt.parent = aNode;
+                    }
+
+                    // Protector de punta de brazo en TPU moldeado (Arm Bumper)
+                    const bumper = BABYLON.MeshBuilder.CreateCylinder("armBumper_" + b, { diameter: 0.037, height: 0.007, tessellation: 24 }, scene);
+                    bumper.position.set(armRadius, -0.003, 0);
+                    bumper.material = tpuRedMat;
+                    bumper.parent = aNode;
+
+                    // Tira fresada de micro-LEDs de carreras en el lomo del brazo
+                    const ledStrip = BABYLON.MeshBuilder.CreateBox("ledStrip_" + b, { width: 0.09, height: 0.0015, depth: 0.006 }, scene);
+                    ledStrip.position.set(0.088, 0.0035, 0);
+                    ledStrip.material = polymerMat;
+                    ledStrip.parent = aNode;
+
+                    for (let ld = 0; ld < 5; ld++) {
+                        const dot = BABYLON.MeshBuilder.CreateBox(`ledDot_${b}_${ld}`, { width: 0.003, height: 0.002, depth: 0.003 }, scene);
+                        dot.position.set(0.052 + ld * 0.018, 0.0045, 0);
                         dot.material = ledDotMat;
                         dot.parent = aNode;
                     }
 
-                    // Placa de motor con anillo de ventilación y orificio central
-                    const motorPlate = BABYLON.MeshBuilder.CreateCylinder("mPlate_" + b, { diameter: 0.036, height: 0.004, tessellation: 24 }, scene);
-                    motorPlate.position.set(armRadius, 0.002, 0);
-                    motorPlate.material = carbonMat;
-                    motorPlate.parent = aNode;
-
-                    const mPlateHole = BABYLON.MeshBuilder.CreateCylinder("mHole_" + b, { diameter: 0.009, height: 0.005, tessellation: 16 }, scene);
-                    mPlateHole.position.set(armRadius, 0.002, 0);
-                    mPlateHole.material = polymerMat;
-                    mPlateHole.parent = aNode;
+                    // Cables trifásicos de motor de silicona AWG20 trenzados hacia el chasis
+                    [-0.003, 0, 0.003].forEach((wz, wi) => {
+                        const wire = BABYLON.MeshBuilder.CreateCylinder(`mWire_${b}_${wi}`, { diameter: 0.0018, height: 0.085 }, scene);
+                        wire.rotation.z = Math.PI / 2;
+                        wire.position.set(0.095, -0.0035, wz);
+                        wire.material = (wi === 0) ? wireMatRed : (wi === 1 ? wireMatBlack : wireMatBlue);
+                        wire.parent = aNode;
+                    });
                 } else {
                     const armLength = isHexa ? 0.28 : 0.22;
                     const armDiam = 0.020;
 
-                    // 1. Tubo estructural de fibra de carbono 3K auténtica
-                    const tube = BABYLON.MeshBuilder.CreateCylinder("armTube_" + b, {
-                        height: armLength,
-                        diameter: armDiam,
-                        tessellation: 28
-                    }, scene);
+                    // Tubo estructural de fibra de carbono 3K auténtica
+                    const tube = BABYLON.MeshBuilder.CreateCylinder("armTube_" + b, { height: armLength, diameter: armDiam, tessellation: 28 }, scene);
                     tube.rotation.z = Math.PI / 2;
                     tube.position.x = armLength / 2;
                     tube.material = carbonMat;
                     tube.parent = aNode;
 
-                    // 2. Abrazadera de raíz en aluminio CNC (unión al chasis con pernos Allen)
+                    // Abrazadera de raíz en aluminio CNC
                     const rootClamp = BABYLON.MeshBuilder.CreateBox("rootClamp_" + b, { width: 0.024, height: 0.024, depth: 0.026 }, scene);
                     rootClamp.position.set(0.020, 0, 0);
                     rootClamp.material = cncAnodizedBlackMat;
                     rootClamp.parent = aNode;
 
-                    [-0.008, 0.008].forEach((rz, rzi) => {
-                        const bolt = BABYLON.MeshBuilder.CreateCylinder(`rBolt_${b}_${rzi}`, { diameter: 0.0035, height: 0.026, tessellation: 12 }, scene);
-                        bolt.position.set(0.020, 0, rz);
-                        bolt.material = steelMat;
-                        bolt.parent = aNode;
-                    });
-
-                    // 3. Bancada de motor CNC profesional de alta resistencia
-                    const mountX = armLength;
+                    // Bancada de motor CNC profesional
                     const mountNode = new BABYLON.TransformNode("mountNode_" + b, scene);
-                    mountNode.position.set(mountX, 0, 0);
+                    mountNode.position.set(armLength, 0, 0);
                     mountNode.parent = aNode;
 
-                    // Doble mordaza de tubo CNC anodizada en rojo competición
                     const clampTop = BABYLON.MeshBuilder.CreateBox("clampTop_" + b, { width: 0.038, height: 0.012, depth: 0.028 }, scene);
                     clampTop.position.set(-0.010, 0.008, 0);
                     clampTop.material = redCncMat;
@@ -874,116 +1104,36 @@ export default class DronComponent implements IScript {
                     clampBottom.material = redCncMat;
                     clampBottom.parent = mountNode;
 
-                    // 4 Tornillos Allen M3 de fijación de la bancada
-                    [-0.018, -0.002].forEach((bx, bi) => {
-                        [-0.010, 0.010].forEach((bz, bzi) => {
-                            const bolt = BABYLON.MeshBuilder.CreateCylinder(`mClampBolt_${b}_${bi}_${bzi}`, { diameter: 0.0032, height: 0.026, tessellation: 12 }, scene);
-                            bolt.position.set(bx, 0, bz);
-                            bolt.material = steelMat;
-                            bolt.parent = mountNode;
-                        });
-                    });
-
-                    // Placa superior de montaje de motor octogonal con chaflanes
-                    const bedPlate = BABYLON.MeshBuilder.CreateCylinder("bedPlate_" + b, { diameter: 0.054, height: 0.004, tessellation: 8 }, scene);
-                    bedPlate.position.set(0.006, 0.014, 0);
-                    bedPlate.material = redCncMat;
+                    // Placa soporte octogonal del motor
+                    const bedPlate = BABYLON.MeshBuilder.CreateCylinder("bedPlate_" + b, { diameter: 0.046, height: 0.003, tessellation: 8 }, scene);
+                    bedPlate.position.set(0.004, 0.015, 0);
+                    bedPlate.material = carbonMat;
                     bedPlate.parent = mountNode;
 
-                    // Orificio central de ventilación del eje
-                    const centerHole = BABYLON.MeshBuilder.CreateCylinder("centerHole_" + b, { diameter: 0.012, height: 0.005, tessellation: 16 }, scene);
-                    centerHole.position.set(0.006, 0.014, 0);
-                    centerHole.material = polymerMat;
-                    centerHole.parent = mountNode;
-
-                    // 4 Ranuras radiales con pernos de sujeción M3 para el estator
-                    [0, Math.PI / 2, Math.PI, Math.PI * 1.5].forEach((slotAng, si) => {
-                        const slotDist = 0.016;
-                        const bolt = BABYLON.MeshBuilder.CreateCylinder(`slotBolt_${b}_${si}`, { diameter: 0.0032, height: 0.006, tessellation: 12 }, scene);
-                        bolt.position.set(0.006 + Math.cos(slotAng) * slotDist, 0.015, Math.sin(slotAng) * slotDist);
-                        bolt.material = steelMat;
-                        bolt.parent = mountNode;
-                    });
-
-                    // Cápsula difusora aerodinámica inferior con LED de navegación
-                    const ledPod = BABYLON.MeshBuilder.CreateBox("ledPod_" + b, { width: 0.028, height: 0.008, depth: 0.016 }, scene);
-                    ledPod.position.set(0.006, -0.015, 0);
-                    ledPod.material = redCncMat;
-                    ledPod.parent = mountNode;
-
-                    const ledLens = BABYLON.MeshBuilder.CreateSphere("ledLens_" + b, { diameter: 0.008 }, scene);
-                    ledLens.position.set(0.006, -0.019, 0);
-                    ledLens.material = (b % 2 === 0) ? ledGreenMat : ledRedMat;
-                    ledLens.parent = mountNode;
-
-                    // 4. Variador ESC BLHeli_32 40A Profesional
-                    const escNode = new BABYLON.TransformNode("escNode_" + b, scene);
-                    escNode.position.set(armLength * 0.45, -0.012, 0);
-                    escNode.parent = aNode;
-
-                    // Placa base del ESC
-                    const escPcb = BABYLON.MeshBuilder.CreateBox("escPcb_" + b, { width: 0.052, height: 0.003, depth: 0.024 }, scene);
-                    escPcb.position.y = -0.002;
-                    escPcb.material = polymerMat;
-                    escPcb.parent = escNode;
-
-                    // Disipador de calor de aluminio negro con 4 aletas fresadas
-                    const heatSinkBase = BABYLON.MeshBuilder.CreateBox("hsBase_" + b, { width: 0.046, height: 0.004, depth: 0.022 }, scene);
-                    heatSinkBase.position.y = -0.005;
-                    heatSinkBase.material = cncAnodizedBlackMat;
-                    heatSinkBase.parent = escNode;
-
-                    [-0.008, -0.003, 0.003, 0.008].forEach((fz, fi) => {
-                        const fin = BABYLON.MeshBuilder.CreateBox(`hsFin_${b}_${fi}`, { width: 0.044, height: 0.004, depth: 0.0016 }, scene);
-                        fin.position.set(0, -0.008, fz);
-                        fin.material = cncAnodizedBlackMat;
-                        fin.parent = escNode;
-                    });
-
-                    // Condensador electrolítico de filtrado (Capacitor Low-ESR 35V)
-                    const escCap = BABYLON.MeshBuilder.CreateCylinder("escCap_" + b, { diameter: 0.008, height: 0.014, tessellation: 16 }, scene);
-                    escCap.rotation.z = Math.PI / 2;
-                    escCap.position.set(-0.028, -0.004, 0);
-                    escCap.material = steelMat;
-                    escCap.parent = escNode;
-
-                    // 3 Cables de motor de silicona trifásica saliendo del ESC hacia el tubo
-                    [-0.006, 0, 0.006].forEach((wz, wi) => {
-                        const wireMat = (wi === 0) ? wireMatRed : (wi === 1 ? wireMatBlack : wireMatBlue);
-                        const wireCurve = BABYLON.MeshBuilder.CreateCylinder(`wire_${b}_${wi}`, { diameter: 0.0022, height: 0.018, tessellation: 10 }, scene);
-                        wireCurve.rotation.z = Math.PI / 3;
-                        wireCurve.position.set(0.028, 0.002, wz);
-                        wireCurve.material = wireMat;
-                        wireCurve.parent = escNode;
-                    });
-
-                    // Bridas de sujeción (Zip-Ties) abrazando el ESC al tubo de carbono
-                    [-0.016, 0.016].forEach((tx, ti) => {
-                        const tie = BABYLON.MeshBuilder.CreateTorus(`tie_${b}_${ti}`, { diameter: 0.025, thickness: 0.0018, tessellation: 20 }, scene);
-                        tie.rotation.z = Math.PI / 2;
-                        tie.position.set(tx, 0.002, 0);
-                        tie.material = polymerMat;
-                        tie.parent = escNode;
-                    });
+                    // Variador ESC BLHeli_32 aletado bajo el brazo
+                    const escCase = BABYLON.MeshBuilder.CreateBox("escCase_" + b, { width: 0.048, height: 0.010, depth: 0.020 }, scene);
+                    escCase.position.set(armLength * 0.45, -0.016, 0);
+                    escCase.material = cncAnodizedBlackMat;
+                    escCase.parent = aNode;
                 }
 
-                aNode.rotation.y = ang;
+                aNode.rotation.y = -ang + Math.PI / 2;
             }
 
             PARTS.push({
                 id: 2,
-                key: "brazos_esc",
-                category: "PROPULSIÓN Y VARIADORES DE VELOCIDAD",
-                shortTag: isRacer ? "🥢 4 BRAZOS + LEDS BLANCOS" : `🥢 ${armCount} BRAZOS + ESCs 40A`,
-                name: isRacer ? "4 Brazos Rígidos Monocasco con Micro-Matriz de LEDs de Carrera + ESCs 55A" : `${armCount} Brazos Tubulares Ø20mm + Variadores ESC BLHeli_32`,
-                material: "Fibra de Carbono Mate 3K Tejido Twill + Difusores LED Acrílicos",
-                specs: isRacer ? { esc: "55A 4-in-1 DShot1200 BLHeli_32", leds: "24x LEDs Blancos DRL de Alta Luminosidad", frecuencia: "48 kHz PWM", peso: "98g" } : { tubos: `${armCount}x Ø20mm x 220mm`, esc: "40A Continuo / 55A Pico (3-6S DShot1200)", frecuencia: "48 kHz PWM", peso: `${armCount * 45}g` },
-                desc: isRacer ? "Brazos perfilados de competición con iluminación perimetral para seguimiento visual a 120 km/h." : "Alojan el cableado interno y los ESC con disipador de aluminio y protocolo digital DShot.",
-                errorReal: "Si los ESCs pierden sincronización (desync) a pleno gas, el dron sufrirá un bloqueo de motor instantáneo en el aire.",
+                key: "brazos_tubulares",
+                category: "PROPULSIÓN Y BRAZOS ESTRUCTURALES",
+                shortTag: isRacer ? "💪 4 BRAZOS 5mm 3K + LEDS" : (isHexa ? "💪 6 BRAZOS Ø20mm + ESCs" : "💪 4 BRAZOS Ø20mm + ESCs"),
+                name: isRacer ? "4 Brazos Rígidos 5.0mm Carbono 3K Biselado + Bumpers TPU + Tira LEDs DRL" : (isHexa ? "6 Brazos Fibra de Carbono Ø20mm + ESC 40A BLHeli_32" : "4 Brazos Tubulares Ø20mm + Variadores ESC BLHeli_32"),
+                material: isRacer ? "Fibra de Carbono 3K 5.0mm Macizo + TPU 95A + Tira LEDs SMD 5050" : "Fibra de Carbono Mate 3K Tejido Twill + Aluminio CNC 6061-T6 Anodizado",
+                specs: isRacer ? { espesor: "5.0mm Carbono Macizo 3K", geometria: "Perfil Cónico Aerodinámico", leds: "20x Micro-LEDs DRL Alta Luminosidad", proteccion: "Bumpers TPU en Puntas" } : { tubos: isHexa ? "6x Ø20mm x 280mm" : "4x Ø20mm x 220mm", esc: "40A Continuo / 55A Pico (3-6S DShot1200)", frecuencia: "48 kHz PWM", peso: "180g" },
+                desc: isRacer ? "Brazos de competición independientes de 5mm con absorción de impactos TPU y perfiles cónicos para mínima resistencia al avance." : "Alojan el cableado interno y los ESC con disipador de aluminio y protocolo digital DShot.",
+                errorReal: "Si los brazos pierden rigidez o se afloja un perno de titanio, se producirá resonancia armónica severa provocando pérdida de control en pleno vuelo.",
                 group: armGroup,
-                benchPos: new BABYLON.Vector3(0.95, 0.025, -0.32),
+                benchPos: new BABYLON.Vector3(-0.95, 0.025, 0.32),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
-                inspectPos: new BABYLON.Vector3(0.0, 0.025, 0.02),
+                inspectPos: new BABYLON.Vector3(-0.10, 0.25, -0.18),
                 isAssembled: false
             });
 
@@ -995,50 +1145,80 @@ export default class DronComponent implements IScript {
                 const ang = (b * Math.PI * 2) / armCount;
                 const mNode = new BABYLON.TransformNode("mNode_" + b, scene);
                 mNode.parent = motorGroup;
-                mNode.position.set(Math.cos(ang) * armRadius, 0.014, Math.sin(ang) * armRadius);
+                mNode.position.set(Math.cos(ang) * armRadius, 0.015, Math.sin(ang) * armRadius);
 
-                const baseDia = isRacer ? 0.032 : 0.05;
-                const base = BABYLON.MeshBuilder.CreateCylinder("base_" + b, { diameter: baseDia, height: 0.005 }, scene);
-                base.material = steelMat;
+                const baseDia = isRacer ? 0.028 : 0.050;
+                const bellDia = isRacer ? 0.027 : 0.048;
+
+                // 1. Base del estator de aluminio CNC 7075-T6 fija con 4 orificios roscados M3
+                const base = BABYLON.MeshBuilder.CreateCylinder("mBase_" + b, { diameter: baseDia, height: 0.004, tessellation: 24 }, scene);
+                base.material = cncAnodizedBlackMat;
                 base.parent = mNode;
 
-                // Bobinas de cobre
-                const coilCount = isRacer ? 12 : 12;
+                // Circlip de retención de eje de acero pulido inferior
+                const circlip = BABYLON.MeshBuilder.CreateTorus("circlip_" + b, { diameter: 0.007, thickness: 0.0015, tessellation: 16 }, scene);
+                circlip.position.y = -0.002;
+                circlip.material = steelMat;
+                circlip.parent = mNode;
+
+                // 2. Estator con 12 polos de chapa de silicio y bobinas de cobre OFC 220°C reluciente
+                const coilCount = 12;
                 for (let c = 0; c < coilCount; c++) {
                     const ca = (c * Math.PI * 2) / coilCount;
-                    const coil = BABYLON.MeshBuilder.CreateCylinder("coil_" + b + "_" + c, { diameter: isRacer ? 0.006 : 0.009, height: isRacer ? 0.010 : 0.014 }, scene);
-                    coil.position.set(Math.cos(ca) * (baseDia * 0.35), 0.006, Math.sin(ca) * (baseDia * 0.35));
+                    const coil = BABYLON.MeshBuilder.CreateCylinder("coil_" + b + "_" + c, { diameter: isRacer ? 0.0055 : 0.009, height: isRacer ? 0.010 : 0.014, tessellation: 12 }, scene);
+                    coil.position.set(Math.cos(ca) * (baseDia * 0.32), 0.006, Math.sin(ca) * (baseDia * 0.32));
                     coil.material = copperMat;
                     coil.parent = mNode;
                 }
 
-                // Campana de motor con ranuras de ventilación
-                const bellDia = isRacer ? 0.034 : 0.052;
-                const bell = BABYLON.MeshBuilder.CreateCylinder("bell_" + b, { diameter: bellDia, height: isRacer ? 0.014 : 0.019 }, scene);
-                bell.position.y = 0.012;
-                bell.material = isRacer ? steelMat : redCncMat;
+                // 3. Campana exterior giratoria Unibell CNC con 12 aspas de turbina de ventilación
+                const bell = BABYLON.MeshBuilder.CreateCylinder("bell_" + b, { diameter: bellDia, height: isRacer ? 0.012 : 0.016, tessellation: 32 }, scene);
+                bell.position.y = isRacer ? 0.008 : 0.010;
+                bell.material = isRacer ? redCncMat : cncAnodizedBlackMat;
                 bell.parent = mNode;
 
-                const shaft = BABYLON.MeshBuilder.CreateCylinder("shaft_" + b, { diameter: 0.005, height: 0.024 }, scene);
-                shaft.position.y = 0.022;
-                shaft.material = steelMat;
+                // 12 Aspas de ventilación centrífuga activas en la tapa de la campana
+                for (let fan = 0; fan < 12; fan++) {
+                    const fanAng = (fan * Math.PI * 2) / 12;
+                    const fin = BABYLON.MeshBuilder.CreateBox(`fanFin_${b}_${fan}`, { width: 0.007, height: 0.0018, depth: 0.0015 }, scene);
+                    fin.position.set(Math.cos(fanAng) * (bellDia * 0.32), (isRacer ? 0.014 : 0.018), Math.sin(fanAng) * (bellDia * 0.32));
+                    fin.rotation.y = -fanAng + 0.4;
+                    fin.material = steelMat;
+                    fin.parent = mNode;
+                }
+
+                // Eje hueco de titanio pulido M5 roscado
+                const shaft = BABYLON.MeshBuilder.CreateCylinder("shaft_" + b, { diameter: 0.005, height: isRacer ? 0.024 : 0.032, tessellation: 16 }, scene);
+                shaft.position.y = isRacer ? 0.016 : 0.020;
+                shaft.material = titaniumMat;
                 shaft.parent = mNode;
+
+                // Tuerca de bloqueo Nyloc M5 hexagonal con anillo de nylon azul / naranja
+                const nut = BABYLON.MeshBuilder.CreateCylinder("mNut_" + b, { diameter: 0.0085, height: 0.004, tessellation: 6 }, scene);
+                nut.position.y = isRacer ? 0.026 : 0.034;
+                nut.material = titaniumMat;
+                nut.parent = mNode;
+
+                const nylonRing = BABYLON.MeshBuilder.CreateTorus("nylonRing_" + b, { diameter: 0.006, thickness: 0.0012, tessellation: 16 }, scene);
+                nylonRing.position.y = (isRacer ? 0.028 : 0.036);
+                nylonRing.material = (b % 2 === 0) ? propCwMat : propCcwMat;
+                nylonRing.parent = mNode;
             }
 
             PARTS.push({
                 id: 3,
-                key: "motores",
-                category: "PLANTA MOTRIZ ELECTROMAGNÉTICA",
-                shortTag: isRacer ? "⚙️ MOTORES 2207 1950KV" : `⚙️ ${armCount} MOTORES 5010 750KV`,
-                name: isRacer ? "4 Motores Brushless DRL Racing 2207 1950KV (7566g Empuje Total)" : `${armCount} Motores Brushless Outrunner 5010 750KV Grado Industrial`,
-                material: "Cuerpo Aluminio 7075-T6 + 14 Imanes Neodimio N52H + Hilo Cobre OFC",
-                specs: isRacer ? { kv: "1950 RPM/V", empujeTotal: "7566g Pico (1890g/motor)", potenciaMax: "720W por motor", velocidadRotacion: "17,794 RPM @ 6S" } : { kv: "750 RPM/V", potencia: "550W / motor", empujeMax: `${armCount * 1250}g total`, corrientePico: "35A por motor", rodamientos: "Japoneses NMB" },
-                desc: isRacer ? "Motores de competición FPV optimizados para respuesta explosiva de aceleración y 120+ km/h de velocidad punta." : "Produce tracción constante. Imanes curvos para mínimo cogging y máxima eficiencia g/W.",
-                errorReal: "Si un rodamiento sufre holgura por impacto, provocará desbalanceo dinámico que descalibrará el filtro giroscópico a 17,000 RPM.",
+                key: "motores_brushless",
+                category: "PLANTA MOTRIZ Y PROPULSIÓN",
+                shortTag: isRacer ? "⚙️ MOTORES 2207 1950KV" : "⚙️ 4 MOTORES 5010 750KV",
+                name: isRacer ? "4 Motores Brushless 2207 1950KV Unibell CNC 6S (14 Imanes N52SH)" : "4 Motores Brushless 5010 750KV de Alto Par",
+                material: "Aluminio Aeronáutico 7075-T6 CNC + Bobinados Cobre OFC 220°C + Eje Titanio M5 Hueco",
+                specs: isRacer ? { kv: "1950 KV (Optimizado 6S)", empujeMax: "4x 1890 g (7560 g Total)", potenciaPico: "4x 980W (3920W)", peso: "33.5g c/u", rodamientos: "NMB Japoneses 9x4x4mm" } : { empujeMax: "4x 1250 g", potenciaPico: "4x 320W", rodamientos: "NSK Acero Inoxidable" },
+                desc: isRacer ? "Motores de competición Unibell con aspas de ventilación activa y devanados de cobre de alta densidad capaces de acelerar a 120 km/h en 1.1s." : "Plantas de potencia trifásicas de alto rendimiento y bajo consumo térmico.",
+                errorReal: "Si un rodamiento sufre gripado o se descalibra una bobina, se quemará el bobinado provocando caída instantánea en barrena.",
                 group: motorGroup,
-                benchPos: new BABYLON.Vector3(-0.95, 0.025, 0.32),
+                benchPos: new BABYLON.Vector3(-0.95, 0.025, 0.0),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
-                inspectPos: new BABYLON.Vector3(-0.15, 0.28, -0.15),
+                inspectPos: new BABYLON.Vector3(0.0, 0.25, -0.15),
                 isAssembled: false
             });
 
@@ -1047,37 +1227,101 @@ export default class DronComponent implements IScript {
             fcGroup.parent = droneRoot;
 
             if (isRacer) {
-                // Cámara FPV inclinada a 35° hacia arriba en la nariz
-                const camPod = BABYLON.MeshBuilder.CreateBox("camPod", { width: 0.034, height: 0.034, depth: 0.032 }, scene);
-                camPod.position.set(0, 0.026, 0.088);
-                camPod.rotation.x = -0.35;
-                camPod.material = redCncMat;
-                camPod.parent = fcGroup;
+                // 1. Stack Flight Controller (STM32F722 + Giroscopio ICM-42688P en 30.5x30.5mm)
+                const fcBoard = BABYLON.MeshBuilder.CreateBox("fcBoard", { width: 0.036, height: 0.0018, depth: 0.036 }, scene);
+                fcBoard.position.set(0, 0.016, 0.005);
+                fcBoard.material = pcbMat;
+                fcBoard.parent = fcGroup;
 
-                const lens = BABYLON.MeshBuilder.CreateCylinder("fpvLens", { diameter: 0.020, height: 0.014 }, scene);
-                lens.rotation.x = Math.PI / 2;
-                lens.position.set(0, 0.026, 0.106);
-                const lensMat = new BABYLON.PBRMaterial("lensMat", scene);
-                lensMat.metallic = 0.95;
-                lensMat.roughness = 0.05;
-                lensMat.albedoColor = new BABYLON.Color3(0.04, 0.40, 0.90);
-                lens.material = lensMat;
-                lens.parent = fcGroup;
+                // Microcontrolador STM32F722 cuadrado central
+                const mcuChip = BABYLON.MeshBuilder.CreateBox("mcuChip", { width: 0.012, height: 0.0015, depth: 0.012 }, scene);
+                mcuChip.position.set(0, 0.0175, 0.005);
+                mcuChip.material = polymerMat;
+                mcuChip.parent = fcGroup;
 
-                // Doble antena FPV tipo Lollipop / Pagoda en la popa a 45° (como en la foto de referencia DRL)
-                [-0.035, 0.035].forEach((ax, ai) => {
-                    const antStem = BABYLON.MeshBuilder.CreateCylinder("fpvAntStem_" + ai, { diameter: 0.005, height: 0.085 }, scene);
-                    antStem.position.set(ax, 0.052, -0.092);
-                    antStem.rotation.x = -0.65;
-                    antStem.material = polymerMat;
-                    antStem.parent = fcGroup;
+                // Puerto USB-C metálico lateral
+                const usbPort = BABYLON.MeshBuilder.CreateBox("usbPort", { width: 0.007, height: 0.003, depth: 0.008 }, scene);
+                usbPort.position.set(-0.018, 0.017, 0.005);
+                usbPort.material = steelMat;
+                usbPort.parent = fcGroup;
 
-                    const antPuck = BABYLON.MeshBuilder.CreateCylinder("fpvAntPuck_" + ai, { diameter: 0.022, height: 0.014 }, scene);
-                    antPuck.position.set(ax, 0.082, -0.122);
-                    antPuck.rotation.x = -0.65;
-                    antPuck.material = polymerMat;
-                    antPuck.parent = fcGroup;
+                // 4 Gomas antivibración de silicona roja en las esquinas
+                [-0.015, 0.015].forEach((gx) => {
+                    [-0.015, 0.015].forEach((gz) => {
+                        const gummy = BABYLON.MeshBuilder.CreateCylinder(`gummy_${gx}_${gz}`, { diameter: 0.005, height: 0.005 }, scene);
+                        gummy.position.set(gx, 0.016, 0.005 + gz);
+                        gummy.material = tpuRedMat;
+                        gummy.parent = fcGroup;
+                    });
                 });
+
+                // 2. Cámara FPV Profesional (RunCam Phoenix 2 / Foxeer Predator) inclinada a 38°
+                const camNode = new BABYLON.TransformNode("camNode", scene);
+                camNode.position.set(0, 0.026, 0.078);
+                camNode.rotation.x = -0.42; // Inclinación agresiva de competición ~38°
+                camNode.parent = fcGroup;
+
+                // Carcasa metálica cúbica micro-mecanizada 19x19mm en rojo anodizado
+                const camCase = BABYLON.MeshBuilder.CreateBox("camCase", { width: 0.021, height: 0.021, depth: 0.021 }, scene);
+                camCase.material = redCncMat;
+                camCase.parent = camNode;
+
+                // Placas laterales de carbono 3K (Camera Cheeks) con ranura de ajuste de tilt
+                [-0.012, 0.012].forEach((cx, ci) => {
+                    const cheek = BABYLON.MeshBuilder.CreateBox(`camCheek_${ci}`, { width: 0.0015, height: 0.026, depth: 0.030 }, scene);
+                    cheek.position.set(cx, 0, 0);
+                    cheek.material = carbonMat;
+                    cheek.parent = camNode;
+
+                    const screw = BABYLON.MeshBuilder.CreateCylinder(`cheekScrew_${ci}`, { diameter: 0.0035, height: 0.002 }, scene);
+                    screw.rotation.z = Math.PI / 2;
+                    screw.position.set(cx * 1.1, 0, 0);
+                    screw.material = titaniumMat;
+                    screw.parent = camNode;
+                });
+
+                // Barril de lente roscado de latón
+                const lensBarrel = BABYLON.MeshBuilder.CreateCylinder("lensBarrel", { diameter: 0.014, height: 0.010, tessellation: 24 }, scene);
+                lensBarrel.rotation.x = Math.PI / 2;
+                lensBarrel.position.set(0, 0, 0.014);
+                lensBarrel.material = brassMat;
+                lensBarrel.parent = camNode;
+
+                // Lente óptica multicapa de cristal reflectante esmeralda
+                const opticalLens = BABYLON.MeshBuilder.CreateSphere("opticalLens", { diameter: 0.012, segments: 16 }, scene);
+                opticalLens.position.set(0, 0, 0.018);
+                opticalLens.scaling.z = 0.4;
+                opticalLens.material = lensGlassMat;
+                opticalLens.parent = camNode;
+
+                // 3. Antena VTX de Competición Foxeer Lollipop 4 a 45° en la popa
+                const antNode = new BABYLON.TransformNode("vtxAntNode", scene);
+                antNode.position.set(0, 0.038, -0.075);
+                antNode.rotation.x = -0.75;
+                antNode.parent = fcGroup;
+
+                // Conector SMA de latón chapado en oro con tuerca hexagonal
+                const smaNut = BABYLON.MeshBuilder.CreateCylinder("smaNut", { diameter: 0.008, height: 0.008, tessellation: 6 }, scene);
+                smaNut.material = goldContactMat;
+                smaNut.parent = antNode;
+
+                // Vástago coaxial semirrígido RG402 negro
+                const antStem = BABYLON.MeshBuilder.CreateCylinder("antStem", { diameter: 0.0038, height: 0.075 }, scene);
+                antStem.position.y = 0.040;
+                antStem.material = polymerMat;
+                antStem.parent = antNode;
+
+                // Domo protector de antena de policarbonato rojo moldeado (Lollipop Head)
+                const antDome = BABYLON.MeshBuilder.CreateCylinder("antDome", { diameter: 0.020, height: 0.016, tessellation: 24 }, scene);
+                antDome.position.y = 0.082;
+                antDome.material = tpuRedMat;
+                antDome.parent = antNode;
+
+                const antDomeCap = BABYLON.MeshBuilder.CreateSphere("antDomeCap", { diameter: 0.019, segments: 16 }, scene);
+                antDomeCap.position.y = 0.090;
+                antDomeCap.scaling.y = 0.5;
+                antDomeCap.material = tpuRedMat;
+                antDomeCap.parent = antNode;
             } else {
                 const fcCase = BABYLON.MeshBuilder.CreateBox("fcCase", { width: 0.05, height: 0.016, depth: 0.082 }, scene);
                 fcCase.position.set(0, 0.016, 0);
@@ -1099,12 +1343,12 @@ export default class DronComponent implements IScript {
                 id: 4,
                 key: "pixhawk_gps",
                 category: "AVIÓNICA Y CONTROL DE NAVEGACIÓN",
-                shortTag: isRacer ? "📷 CÁMARA FPV + ANTENAS" : "🧠 PIXHAWK + GPS NEO-M8N",
-                name: isRacer ? "Cámara FPV 1200TVL Inclinable 35° + Doble Antena Pagoda 5.8GHz" : "Autopiloto de Vuelo Pixhawk 2.4.8 + Mástil GPS/Brújula M8N",
-                material: "Carcasa CNC 6061-T6 + Lente Gran Angular 1.8mm + Antenas Polarizadas RHCP",
-                specs: isRacer ? { camara: "1200TVL 165° FOV Ultra WDR (0.0001 Lux)", vtx: "1000mW 5.8GHz 48CH SmartAudio", antenas: "2x Pagoda RHCP 2.5dBi Omnidireccional" } : { procesador: "STM32F427 32-bit Cortex M4 (168 MHz)", imu: "MPU6000 + L3GD20 + LSM303D", barometro: "MS5611 (10cm precisión)", puertos: "CAN, I2C, UART, Telemetría" },
-                desc: isRacer ? "Sistema de transmisión de video de cero latencia para pilotaje inmersivo en primera persona." : "Cerebro de control autónomo con triple redundancia de sensores y posicionamiento satelital.",
-                errorReal: "Si las antenas de video sufren sombraje por la batería de carbono, se producirá pérdida de video instantánea (estática) en maniobras rápidas.",
+                shortTag: isRacer ? "📷 CÁMARA FPV + FC F7" : "🧠 PIXHAWK + GPS NEO-M8N",
+                name: isRacer ? "Cámara FPV 1200TVL RunCam + Stack FC STM32F722 + Antena Lollipop 5.8GHz" : "Autopiloto de Vuelo Pixhawk 2.4.8 + Mástil GPS/Brújula M8N",
+                material: isRacer ? "Carcasa Aluminio CNC 6061-T6 + Lente Cristal Multicapa + PCB FR-4 ENIG Oro" : "Carcasa Polímero Negro Mate + Mástil Carbono 3K",
+                specs: isRacer ? { camara: "1200TVL 165° FOV Ultra WDR (0.0001 Lux)", fc: "STM32F722 216MHz + Giroscopio ICM-42688P", vtxAnt: "Foxeer Lollipop 4 RHCP 2.5dBi Conector Oro", tilt: "Ajustable 25° a 50°" } : { procesador: "STM32F427 32-bit Cortex M4", imu: "MPU6000 + MS5611" },
+                desc: isRacer ? "Sistema de control y video de competición: micro-cámara FPV de ultra-baja latencia con lente multicapa y procesador F7 de 8kHz." : "Cerebro de control autónomo con triple redundancia de sensores y posicionamiento satelital.",
+                errorReal: "Si el filtro de vibración del giroscopio falla o la lente FPV sufre desalineación, el piloto sufrirá desorientación inmediata y oscilaciones descontroladas.",
                 group: fcGroup,
                 benchPos: new BABYLON.Vector3(0.95, 0.025, 0.32),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
@@ -1117,26 +1361,53 @@ export default class DronComponent implements IScript {
             structGroup.parent = droneRoot;
 
             if (isRacer) {
-                // Canopia aerodinámica central estilo DRL Racer4 con forma de cuña
-                const canopy = BABYLON.MeshBuilder.CreateBox("canopy", { width: 0.088, height: 0.038, depth: 0.155 }, scene);
-                canopy.position.set(0, 0.034, 0);
-                canopy.material = carbonMat;
-                canopy.parent = structGroup;
+                // 1. Placa Superior de Fibra de Carbono 3K (Top Plate - 2.0mm) con cortes CNC en diamante
+                const topPlate = BABYLON.MeshBuilder.CreateBox("fpvTopPlate", { width: 0.048, height: 0.0022, depth: 0.185 }, scene);
+                topPlate.position.set(0, 0.030, -0.005);
+                topPlate.material = carbonMat;
+                topPlate.parent = structGroup;
 
-                // Aleta dorsal de tiburón (Shark Fin) en la parte trasera de la canopia (exacta a la foto de referencia)
-                const sharkFin = BABYLON.MeshBuilder.CreateCylinder("sharkFin", { diameterTop: 0.002, diameterBottom: 0.065, height: 0.052, tessellation: 3 }, scene);
+                // Almohadilla antideslizante para batería de silicona estriada (Battery Grip Pad)
+                const gripPad = BABYLON.MeshBuilder.CreateBox("gripPad", { width: 0.040, height: 0.0015, depth: 0.095 }, scene);
+                gripPad.position.set(0, 0.0315, -0.015);
+                gripPad.material = tpuBlackMat;
+                gripPad.parent = structGroup;
+
+                // 8 Pernos avellanados de titanio M3 que unen la placa superior a los separadores
+                const topBoltCoords = [
+                    { x: -0.020, z: 0.075 }, { x: 0.020, z: 0.075 },
+                    { x: -0.020, z: 0.025 }, { x: 0.020, z: 0.025 },
+                    { x: -0.020, z: -0.025 }, { x: 0.020, z: -0.025 },
+                    { x: -0.020, z: -0.075 }, { x: 0.020, z: -0.075 }
+                ];
+                topBoltCoords.forEach((tb, tbi) => {
+                    const bolt = BABYLON.MeshBuilder.CreateCylinder(`tBolt_${tbi}`, { diameter: 0.0055, height: 0.0025, tessellation: 16 }, scene);
+                    bolt.position.set(tb.x, 0.0315, tb.z);
+                    bolt.material = titaniumMat;
+                    bolt.parent = structGroup;
+                });
+
+                // 2. Aleta Dorsal Aerodinámica de TPU (Turtle Mode Fin) con nervios de flujo
+                const sharkFin = BABYLON.MeshBuilder.CreateCylinder("sharkFin", { diameterTop: 0.002, diameterBottom: 0.065, height: 0.058, tessellation: 4 }, scene);
                 sharkFin.rotation.z = Math.PI / 2;
                 sharkFin.rotation.x = Math.PI / 2;
-                sharkFin.position.set(0, 0.068, -0.042);
-                sharkFin.material = carbonMat;
+                sharkFin.position.set(0, 0.062, -0.045);
+                sharkFin.material = tpuRedMat;
                 sharkFin.parent = structGroup;
 
-                // Almohadillas protectoras bajo cada motor
+                // Cresta aerodinámica superior de la aleta
+                const finSpine = BABYLON.MeshBuilder.CreateBox("finSpine", { width: 0.003, height: 0.055, depth: 0.055 }, scene);
+                finSpine.position.set(0, 0.060, -0.045);
+                finSpine.rotation.x = 0.45;
+                finSpine.material = tpuRedMat;
+                finSpine.parent = structGroup;
+
+                // 4 Almohadillas protectoras de aterrizaje en TPU bajo los brazos
                 for (let b = 0; b < armCount; b++) {
                     const ang = (b * Math.PI * 2) / armCount;
-                    const skid = BABYLON.MeshBuilder.CreateCylinder("skid_" + b, { diameter: 0.015, height: 0.012 }, scene);
-                    skid.position.set(Math.cos(ang) * armRadius, -0.006, Math.sin(ang) * armRadius);
-                    skid.material = polymerMat;
+                    const skid = BABYLON.MeshBuilder.CreateCylinder("skid_" + b, { diameter: 0.016, height: 0.012, tessellation: 16 }, scene);
+                    skid.position.set(Math.cos(ang) * armRadius, -0.008, Math.sin(ang) * armRadius);
+                    skid.material = tpuBlackMat;
                     skid.parent = structGroup;
                 }
             } else {
@@ -1146,46 +1417,31 @@ export default class DronComponent implements IScript {
                 topPlate.parent = structGroup;
 
                 [
-                    { x: -0.095, z: 0.08 },
-                    { x: -0.095, z: -0.08 },
-                    { x: 0.095, z: 0.08 },
-                    { x: 0.095, z: -0.08 }
+                    { x: -0.095, z: 0.08 }, { x: -0.095, z: -0.08 },
+                    { x: 0.095, z: 0.08 }, { x: 0.095, z: -0.08 }
                 ].forEach((l, i) => {
                     const leg = BABYLON.MeshBuilder.CreateCylinder("leg_" + i, { diameter: 0.012, height: 0.22 }, scene);
                     leg.position.set(l.x, -0.105, l.z);
                     leg.rotation.z = l.x < 0 ? 0.32 : -0.32;
                     leg.material = carbonMat;
                     leg.parent = structGroup;
-
-                    const tClamp = BABYLON.MeshBuilder.CreateBox("tclamp_" + i, { width: 0.02, height: 0.02, depth: 0.02 }, scene);
-                    tClamp.position.set(l.x * 1.35, -0.21, l.z);
-                    tClamp.material = redCncMat;
-                    tClamp.parent = structGroup;
-                });
-
-                [-0.13, 0.13].forEach((sx, idx) => {
-                    const skid = BABYLON.MeshBuilder.CreateCylinder("skid_" + idx, { diameter: 0.014, height: 0.36 }, scene);
-                    skid.rotation.x = Math.PI / 2;
-                    skid.position.set(sx, -0.21, 0);
-                    skid.material = carbonMat;
-                    skid.parent = structGroup;
                 });
             }
 
             PARTS.push({
                 id: 5,
                 key: "chasis_sup",
-                category: "ESTRUCTURA Y AERODINÁMICA SUPERIOR",
-                shortTag: isRacer ? "🦾 CANOPY CENTRAL + ALETA" : "🦾 CHASIS SUP. + PATAS",
-                name: isRacer ? "Canopía Aerodinámica DRL Racer4 con Aleta Dorsal de Tiburón" : "Placa Superior 3K + Tren de Aterrizaje Reforzado",
-                material: "Placa Carbono 3K + Policarbonato Moldeado al Vacío",
-                specs: isRacer ? { coeficienteArrastre: "Cx: 0.10 Ns/m", proteccion: "Carcasa Antivuelco (Turtle Mode)", peso: "46g" } : { despejeSuelo: "190mm para payload", peso: "195g", absorcion: "Espuma EPDM 55 Shore A", uniones: "Abrazaderas T en Aluminio 6061" },
-                desc: isRacer ? "Carcasa aerodinámica envolvente que minimiza la resistencia al avance y permite autorrecuperarse en caso de vuelco." : "Protege la electrónica interna y proporciona 19cm de despeje para el tanque extintor.",
-                errorReal: "Si la canopia o patas se rompen, el chasis absorberá todo el impacto directamente, destruyendo los componentes de control.",
+                category: "AERODINÁMICA Y PROTECCIÓN PASIVA",
+                shortTag: isRacer ? "🦈 TOP PLATE + ALETA TPU" : "🛬 CHASIS SUP. + PATAS",
+                name: isRacer ? "Placa Superior Carbono 3K 2mm + Aleta Turtle Mode TPU + Grip Pad" : "Placa Superior Fibra de Carbono + Tren de Aterrizaje",
+                material: isRacer ? "Carbono 3K Twill (2.0mm) + TPU 95A Flexible Anti-Impacto + Silicona Estriada" : "Fibra de Carbono 3K + Polímero Estructural",
+                specs: isRacer ? { funcion: "Turtle Mode (Auto-enderezamiento en vuelco)", gripPad: "Silicona texturizada antideslizante", peso: "38g" } : { alturaDespeje: "220mm", cargaImpacto: "350 kg/m²" },
+                desc: isRacer ? "Placa superior protectora con aleta dorsal para enderezar el dron automáticamente al caer invertido y soporte de batería antideslizante." : "Protege la electrónica superior y proporciona sustentación en tierra para amortiguar descensos.",
+                errorReal: "Si la placa superior o la aleta se fracturan, la batería LiPo quedará expuesta al impacto directo contra obstáculos a más de 100 km/h.",
                 group: structGroup,
-                benchPos: new BABYLON.Vector3(-0.95, 0.025, 0.32),
+                benchPos: new BABYLON.Vector3(0.95, 0.025, -0.32),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
-                inspectPos: new BABYLON.Vector3(0.0, 0.32, -0.18),
+                inspectPos: new BABYLON.Vector3(0.12, 0.25, -0.18),
                 isAssembled: false
             });
 
@@ -1193,39 +1449,85 @@ export default class DronComponent implements IScript {
             const battGroup = new BABYLON.TransformNode("battGroup", scene);
             battGroup.parent = droneRoot;
 
-            const battW = isRacer ? 0.040 : 0.052;
-            const battH = isRacer ? 0.034 : 0.038;
-            const battD = isRacer ? 0.082 : 0.145;
-            const battY = isRacer ? -0.022 : 0.065;
+            if (isRacer) {
+                // Pack LiPo 6S Graphene (Tattu R-Line v5.0 1400mAh 150C)
+                const battPack = BABYLON.MeshBuilder.CreateBox("fpvBattPack", { width: 0.038, height: 0.040, depth: 0.078 }, scene);
+                battPack.position.set(0, 0.054, -0.015);
+                battPack.material = lipoGrapheneMat;
+                battPack.parent = battGroup;
 
-            const batt = BABYLON.MeshBuilder.CreateBox("battery", { width: battW, height: battH, depth: battD }, scene);
-            batt.position.set(0, battY, 0);
-            batt.material = lipoMat;
-            batt.parent = battGroup;
+                // Placas laterales de aluminio cepillado de protección contra hélices
+                [-0.0195, 0.0195].forEach((ax, ai) => {
+                    const armor = BABYLON.MeshBuilder.CreateBox(`armorPlate_${ai}`, { width: 0.001, height: 0.036, depth: 0.074 }, scene);
+                    armor.position.set(ax, 0.054, -0.015);
+                    armor.material = steelMat;
+                    armor.parent = battGroup;
+                });
 
-            const bLabel = BABYLON.MeshBuilder.CreateBox("bLabel", { width: battW + 0.001, height: battH * 0.8, depth: battD * 0.65 }, scene);
-            bLabel.position.set(0, battY, 0);
-            bLabel.material = lipoLabelMat;
-            bLabel.parent = battGroup;
+                // Dos cables gruesos de silicona 12AWG (rojo y negro) saliendo del frente
+                [-0.006, 0.006].forEach((wx, wi) => {
+                    const lead = BABYLON.MeshBuilder.CreateCylinder(`battLead_${wi}`, { diameter: 0.0042, height: 0.035 }, scene);
+                    lead.rotation.x = Math.PI / 2;
+                    lead.position.set(wx, 0.065, 0.030);
+                    lead.material = (wi === 0) ? wireMatRed : wireMatBlack;
+                    lead.parent = battGroup;
+                });
 
-            // Conector XT60 con cables AWG12
-            const xt60 = BABYLON.MeshBuilder.CreateBox("xt60", { width: 0.016, height: 0.010, depth: 0.016 }, scene);
-            xt60.position.set(0, battY + 0.018, battD * 0.55);
-            const xt60Mat = new BABYLON.PBRMaterial("xt60Mat", scene);
-            xt60Mat.albedoColor = new BABYLON.Color3(0.95, 0.80, 0.05);
-            xt60.material = xt60Mat;
-            xt60.parent = battGroup;
+                // Conector XT60H macho con tapa de alivio
+                const battXt60 = BABYLON.MeshBuilder.CreateBox("battXt60", { width: 0.015, height: 0.008, depth: 0.016 }, scene);
+                battXt60.position.set(0, 0.065, 0.045);
+                battXt60.material = xt60YellowMat;
+                battXt60.parent = battGroup;
+
+                // Cable de balanceo plano de 7 hilos con conector JST-XH blanco
+                const balCon = BABYLON.MeshBuilder.CreateBox("balCon", { width: 0.012, height: 0.004, depth: 0.008 }, scene);
+                balCon.position.set(-0.012, 0.040, 0.026);
+                balCon.material = propWhiteMat;
+                balCon.parent = battGroup;
+
+                // Correa de batería de Kevlar (LiPo Strap) con hebilla CNC roja
+                const strap = BABYLON.MeshBuilder.CreateBox("lipoStrap", { width: 0.042, height: 0.043, depth: 0.020 }, scene);
+                strap.position.set(0, 0.054, -0.015);
+                const strapMat = new BABYLON.PBRMaterial("strapMat", scene);
+                strapMat.metallic = 0.05;
+                strapMat.roughness = 0.85;
+                strapMat.albedoColor = new BABYLON.Color3(0.08, 0.08, 0.09);
+                strap.material = strapMat;
+                strap.parent = battGroup;
+
+                const buckle = BABYLON.MeshBuilder.CreateTorus("strapBuckle", { diameter: 0.014, thickness: 0.002, tessellation: 16 }, scene);
+                buckle.rotation.y = Math.PI / 2;
+                buckle.position.set(0.022, 0.065, -0.015);
+                buckle.material = redCncMat;
+                buckle.parent = battGroup;
+            } else {
+                const batt = BABYLON.MeshBuilder.CreateBox("batt", { width: 0.05, height: 0.038, depth: 0.14 }, scene);
+                batt.position.set(0, 0.065, 0);
+                batt.material = lipoMat;
+                batt.parent = battGroup;
+
+                const lbl = BABYLON.MeshBuilder.CreatePlane("battLabel", { width: 0.048, height: 0.12 }, scene);
+                lbl.rotation.x = Math.PI / 2;
+                lbl.position.set(0, 0.085, 0);
+                lbl.material = lipoLabelMat;
+                lbl.parent = battGroup;
+
+                const xt60 = BABYLON.MeshBuilder.CreateBox("xt60", { width: 0.016, height: 0.008, depth: 0.024 }, scene);
+                xt60.position.set(0, 0.065, 0.08);
+                xt60.material = xt60YellowMat;
+                xt60.parent = battGroup;
+            }
 
             PARTS.push({
                 id: 6,
                 key: "bateria_pila",
                 category: "ALMACENAMIENTO DE ENERGÍA Y POTENCIA",
                 shortTag: isRacer ? "🔋 LIPO 6S GRAPHENE" : "🔋 BATERÍA (PILA) LiPo 3S",
-                name: isRacer ? "Batería LiPo Graphene 6S 22.2V 1400mAh 150C XT60" : "Batería de Polímero de Litio (Pila Principal) 3S 5000mAh",
-                material: isRacer ? "6 Celdas LiPo Grafeno en Serie + Cables Silicona 12AWG" : "3 Celdas LiCoO2 en Serie + Cables Silicona 12AWG + Conector XT60 Oro",
-                specs: isRacer ? { voltaje: "22.2V Nominal (25.2V Máx)", capacidad: "1400 mAh (31 Wh)", descarga: "150C Continua (210A) / 300C Ráfaga", peso: "228g" } : { voltaje: "11.1V Nominal (12.6V Máx)", capacidad: "5000 mAh (55.5 Wh)", descarga: "35C Continua (175A) / 70C Ráfaga (350A)", peso: "420g" },
-                desc: isRacer ? "Pila de competición con nanoplacas de grafeno capaz de entregar 200+ Amperios instantáneos sin caída de voltaje." : "Pila de alta descarga capaz de alimentar los motores a pleno régimen durante más de 18-22 minutos.",
-                errorReal: "Si la batería sufre perforación o se descarga por debajo de 3.2V por celda, entrará en fuga térmica (Thermal Runaway) con riesgo de ignición violenta.",
+                name: isRacer ? "Batería LiPo 6S Graphene 22.2V 1400mAh 150C XT60 + Correa Kevlar" : "Batería de Polímero de Litio (Pila Principal) 3S 5000mAh",
+                material: isRacer ? "6 Celdas LiPo Grafeno en Serie + Blindaje Lateral Aluminio + Cable AWG12 + XT60H" : "3 Celdas LiCoO2 en Serie + Cables Silicona 12AWG + Conector XT60 Oro",
+                specs: isRacer ? { voltaje: "22.2V Nominal (25.2V Carga Máx)", capacidad: "1400 mAh (31.08 Wh)", descarga: "150C Continua (210A) / 300C Pico (420A)", peso: "228g" } : { voltaje: "11.1V Nominal (12.6V Máx)", capacidad: "5000 mAh (55.5 Wh)", descarga: "35C Continua (175A)", peso: "420g" },
+                desc: isRacer ? "Pack de competición con nanoplacas de grafeno y resistencia interna ultra-baja (< 1.2 mΩ/celda) para suministros brutales de potencia sin caída de tensión." : "Pila de alta descarga capaz de alimentar los motores a pleno régimen durante más de 18-22 minutos.",
+                errorReal: "Si la batería sufre perforación de celda o descarga por debajo de 3.2V, entrará en fuga térmica destructiva con riesgo de explosión.",
                 group: battGroup,
                 benchPos: new BABYLON.Vector3(0.48, 0.025, 0.42),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
@@ -1238,14 +1540,39 @@ export default class DronComponent implements IScript {
             payloadGroup.parent = droneRoot;
 
             if (isRacer) {
-                // Transponder oficial DRL de cronometraje de carreras
-                const transponder = BABYLON.MeshBuilder.CreateBox("transponder", { width: 0.038, height: 0.016, depth: 0.045 }, scene);
-                transponder.position.set(0, -0.015, -0.03);
-                transponder.material = redCncMat;
-                transponder.parent = payloadGroup;
+                // Transmisor VTX HD de 1000mW con 10 Aletas Disipadoras CNC y Transponder DRL
+                const vtxCase = BABYLON.MeshBuilder.CreateBox("vtxCase", { width: 0.034, height: 0.012, depth: 0.038 }, scene);
+                vtxCase.position.set(0, 0.012, -0.040);
+                vtxCase.material = cncAnodizedBlackMat;
+                vtxCase.parent = payloadGroup;
 
-                const irLed = BABYLON.MeshBuilder.CreateSphere("irLed", { diameter: 0.009 }, scene);
-                irLed.position.set(0, -0.024, -0.03);
+                // 8 Aletas disipadoras de calor longitudinales talladas por CNC
+                for (let fin = 0; fin < 8; fin++) {
+                    const fx = -0.014 + (fin * 0.004);
+                    const heatFin = BABYLON.MeshBuilder.CreateBox(`vtxFin_${fin}`, { width: 0.0012, height: 0.004, depth: 0.034 }, scene);
+                    heatFin.position.set(fx, 0.019, -0.040);
+                    heatFin.material = cncAnodizedBlackMat;
+                    heatFin.parent = payloadGroup;
+                }
+
+                // Micro-pantalla OLED de estado de canal y potencia
+                const oledScreen = BABYLON.MeshBuilder.CreateBox("oledScreen", { width: 0.016, height: 0.001, depth: 0.010 }, scene);
+                oledScreen.position.set(0, 0.0185, -0.040);
+                const oledMat = new BABYLON.StandardMaterial("oledMat", scene);
+                oledMat.emissiveColor = new BABYLON.Color3(0.0, 0.8, 1.0);
+                oledScreen.material = oledMat;
+                oledScreen.parent = payloadGroup;
+
+                // Conector MMCX dorado para la antena VTX
+                const mmcxPort = BABYLON.MeshBuilder.CreateCylinder("mmcxPort", { diameter: 0.0045, height: 0.006 }, scene);
+                mmcxPort.rotation.x = Math.PI / 2;
+                mmcxPort.position.set(0.010, 0.012, -0.060);
+                mmcxPort.material = goldContactMat;
+                mmcxPort.parent = payloadGroup;
+
+                // Diodo Infrarrojo de paso para arcos de cronometraje DRL en la cara inferior
+                const irLed = BABYLON.MeshBuilder.CreateSphere("irLed", { diameter: 0.007 }, scene);
+                irLed.position.set(0, 0.004, -0.040);
                 irLed.material = ledDotMat;
                 irLed.parent = payloadGroup;
             } else {
@@ -1267,13 +1594,13 @@ export default class DronComponent implements IScript {
             PARTS.push({
                 id: 7,
                 key: "tanque_extintor",
-                category: isRacer ? "CRONOMETRAJE Y TELEMETRÍA" : "CARGA ÚTIL / PAYLOAD EXTINTOR",
-                shortTag: isRacer ? "⏱️ TRANSPONDER DRL" : (isHexa ? "🧯 TANQUE EXTINTOR 2.0L" : "🧯 TANQUE EXTINTOR 1.2L"),
-                name: isRacer ? "Transponder Oficial DRL Racing + Sensor IR de Vuelta Rápida" : (isHexa ? "Sistema Extintor Presurizado 2.0L AFFF" : "Tanque de Retardante Forestal 1.2L + Boquillas TeeJet"),
-                material: isRacer ? "Aluminio Anodizado 6061-T6 + Diodo Emisor Infrarrojo 940nm" : "Aluminio 5052-H32 Epóxico + Válvula Solenoide 12V",
-                specs: isRacer ? { precision: "Cronometraje a 1/1000 de segundo", peso: "14g", comunicacion: "Transmisión RF + IR Dual" } : { volumen: isHexa ? "2.0 Litros" : "1.2 Litros", presion: "4.0 Bar" },
-                desc: isRacer ? "Registra el tiempo por vuelta y posición en carrera a través de las puertas de paso (gates) de la DRL." : "Dispersa cortina de espuma retardante química para supresión inmediata de líneas de fuego.",
-                errorReal: "Si el transponder falla o se descalibra, los arcos de cronometraje no registrarán el paso del dron por el circuito.",
+                category: isRacer ? "TRANSMISIÓN DE VIDEO Y CRONOMETRAJE" : "CARGA ÚTIL / PAYLOAD EXTINTOR",
+                shortTag: isRacer ? "📡 VTX HD 1W + DRL IR" : (isHexa ? "🧯 TANQUE EXTINTOR 2.0L" : "🧯 TANQUE EXTINTOR 1.2L"),
+                name: isRacer ? "Transmisor de Video HD 1000mW CNC + Transponder DRL IR" : (isHexa ? "Sistema Extintor Presurizado 2.0L AFFF" : "Tanque de Retardante Forestal 1.2L + Boquillas TeeJet"),
+                material: isRacer ? "Carcasa Disipadora CNC Aluminio Anodizado + Blindaje RF Níquel + Pantalla OLED" : "Aluminio 5052-H32 Epóxico + Válvula Solenoide 12V",
+                specs: isRacer ? { potencia: "25mW / 200mW / 1000mW Conmutable", disipador: "Aletas CNC 7075-T6", sensorIR: "Diodo Emisor 940nm Cronometraje DRL", conector: "MMCX Chapado en Oro" } : { volumen: isHexa ? "2.0 Litros" : "1.2 Litros", presion: "4.0 Bar" },
+                desc: isRacer ? "Transmisor digital de video de ultra-largo alcance con disipador aletado de calor y transponder óptico para registro de vueltas DRL." : "Dispersa cortina de espuma retardante química para supresión inmediata de líneas de fuego.",
+                errorReal: "Si el VTX se sobrecalienta por falta de flujo de aire o falla la antena, la etapa de amplificación final RF se quemará en segundos.",
                 group: payloadGroup,
                 benchPos: new BABYLON.Vector3(-0.48, 0.025, -0.45),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
@@ -1285,235 +1612,130 @@ export default class DronComponent implements IScript {
             const propGroup = new BABYLON.TransformNode("propGroup", scene);
             propGroup.parent = droneRoot;
 
-            // Función constructora de palas aerodinámicas con perfil alar curvado realista (Clark-Y / NACA)
-            function createAerodynamicBladeMesh(
-                bladeName: string,
-                bladeRadius: number,
-                isCw: boolean,
-                isTripala: boolean,
-                bladeMat: BABYLON.Material,
-                parent: BABYLON.TransformNode,
-                bladeAngle: number,
-                hasSilverTip: boolean = false
-            ) {
-                const bRoot = new BABYLON.TransformNode(bladeName + "_root", scene);
-                bRoot.parent = parent;
-                bRoot.rotation.y = bladeAngle;
+            function createAerodynamicBladeMesh(name: string, isCw: boolean, radius: number, isTriBlade: boolean, isFoldingDji: boolean) {
+                const node = new BABYLON.TransformNode(name, scene);
+                const bladeCount = isTriBlade ? 3 : 2;
 
-                const numSec = 8;
-                const numPts = 14;
-                const rHub = isTripala ? 0.010 : 0.013;
-                const span = bladeRadius - rHub;
+                // Buje central aerodinámico CNC (Hub) con orificio M5 y textura estriada
+                const hubDia = isTriBlade ? 0.022 : (isFoldingDji ? 0.028 : 0.024);
+                const hub = BABYLON.MeshBuilder.CreateCylinder(name + "_hub", {
+                    diameter: hubDia,
+                    height: 0.009,
+                    tessellation: 32
+                }, scene);
+                hub.material = propPolyMat;
+                hub.parent = node;
 
-                const pathArray: BABYLON.Vector3[][] = [];
-                for (let k = 0; k < numPts; k++) {
-                    pathArray.push([]);
-                }
+                // Eje central de 5mm con arandela de titanio
+                const washer = BABYLON.MeshBuilder.CreateTorus(name + "_washer", { diameter: 0.009, thickness: 0.0015, tessellation: 20 }, scene);
+                washer.position.y = 0.0048;
+                washer.material = steelMat;
+                washer.parent = node;
 
-                for (let i = 0; i < numSec; i++) {
-                    const u = i / (numSec - 1);
-                    const r = rHub + u * span;
+                // Generación matemática de cada pala con Ribbon curvado 3D (Camber Clark-Y + Pitch Washout)
+                const radialSteps = 14;
+                const chordSteps = 8;
+                const rRoot = hubDia * 0.48;
+                const rTip = radius;
 
-                    // Distribución aerodinámica de cuerda
-                    const chord = isTripala
-                        ? (0.009 + 0.010 * Math.sin(u * Math.PI) - 0.003 * (u * u))
-                        : (0.011 + 0.013 * Math.sin(u * Math.PI) - 0.004 * (u * u));
+                for (let b = 0; b < bladeCount; b++) {
+                    const bladeBaseAngle = (b * Math.PI * 2) / bladeCount;
+                    const pathArray: BABYLON.Vector3[][] = [];
 
-                    // Grosor relativo del perfil
-                    const thick = (isTripala ? 0.0035 : 0.0040) * (1.0 - 0.76 * u);
+                    for (let c = 0; c <= chordSteps; c++) {
+                        const chordFrac = c / chordSteps; // 0 = borde de ataque (LE), 1 = borde de salida (TE)
+                        const path: BABYLON.Vector3[] = [];
 
-                    // Torsión geométrica (Washout / Pitch twist): de 28° en la raíz a 12° en la punta
-                    const twistRad = ((28.0 - 15.0 * u) * Math.PI / 180.0) * (isCw ? -1.0 : 1.0);
+                        for (let r = 0; r <= radialSteps; r++) {
+                            const rFrac = r / radialSteps;
+                            const curR = rRoot + (rTip - rRoot) * rFrac;
 
-                    // Flechamiento (Sweepback) hacia atrás
-                    const sweep = -0.006 * (u * u) * (isCw ? 1.0 : -1.0);
-                    const dihedral = 0.002 * (u * u);
+                            // Distribución elíptica de cuerda aerodinámica (máxima en 60% del radio)
+                            const maxChord = isTriBlade ? 0.016 : 0.022;
+                            const chordLength = maxChord * (0.35 + 0.65 * Math.sin(rFrac * Math.PI * 0.85 + 0.15));
 
-                    for (let k = 0; k < numPts; k++) {
-                        const alpha = (k * Math.PI * 2) / (numPts - 1);
-                        const xNorm = 0.5 * Math.cos(alpha);
+                            // Torsión de paso aerodinámico (Washout): 28° en raíz -> 14° en punta
+                            const twistPitch = (28 - rFrac * 14) * (Math.PI / 180) * (isCw ? 1 : -1);
 
-                        let yNorm = 0;
-                        if (Math.sin(alpha) >= 0) {
-                            // Curvatura convexa del extradós sustentador
-                            const camber = 0.0020 * (1.0 - 4.0 * xNorm * xNorm) * (1.0 - 0.45 * u);
-                            yNorm = thick * Math.sin(alpha) + camber;
-                        } else {
-                            // Intradós más aplanado
-                            yNorm = 0.22 * thick * Math.sin(alpha);
+                            // Perfil alar curvado con extrados (curva convexa) e intrados
+                            const camber = Math.sin(chordFrac * Math.PI) * (chordLength * 0.14);
+                            const chordOffset = (chordFrac - 0.35) * chordLength;
+
+                            const localX = curR;
+                            const localY = chordOffset * Math.sin(twistPitch) + camber;
+                            const localZ = chordOffset * Math.cos(twistPitch);
+
+                            // Rotación angular hacia la pala
+                            const cosB = Math.cos(bladeBaseAngle);
+                            const sinB = Math.sin(bladeBaseAngle);
+                            const worldX = localX * cosB - localZ * sinB;
+                            const worldZ = localX * sinB + localZ * cosB;
+
+                            path.push(new BABYLON.Vector3(worldX, localY, worldZ));
                         }
+                        pathArray.push(path);
+                    }
 
-                        const xRot = (xNorm * chord) * Math.cos(twistRad) - yNorm * Math.sin(twistRad);
-                        const yRot = (xNorm * chord) * Math.sin(twistRad) + yNorm * Math.cos(twistRad);
+                    const bladeMesh = BABYLON.MeshBuilder.CreateRibbon(name + "_blade_" + b, {
+                        pathArray: pathArray,
+                        sideOrientation: BABYLON.Mesh.DOUBLESIDE,
+                        updatable: false
+                    }, scene);
+                    bladeMesh.material = isTriBlade ? propPolyMat : (isCw ? propCwMat : propCcwMat);
+                    bladeMesh.parent = node;
 
-                        pathArray[k].push(new BABYLON.Vector3(r, yRot + dihedral, xRot + sweep));
+                    // Franja plateada aerodinámica en la punta estilo DJI 9453F
+                    if (isFoldingDji) {
+                        const tipStripe = BABYLON.MeshBuilder.CreateCylinder(name + "_stripe_" + b, {
+                            diameter: 0.010,
+                            height: 0.0015,
+                            tessellation: 12
+                        }, scene);
+                        tipStripe.position.set(Math.cos(bladeBaseAngle) * (rTip - 0.008), 0.004, Math.sin(bladeBaseAngle) * (rTip - 0.008));
+                        tipStripe.material = propSilverTipMat;
+                        tipStripe.parent = node;
                     }
                 }
 
-                // Generación de la malla curvada 3D Ribbon
-                const bladeMesh = BABYLON.MeshBuilder.CreateRibbon(bladeName, {
-                    pathArray: pathArray,
-                    closeArray: false,
-                    closePath: true,
-                    sideOrientation: BABYLON.Mesh.DOUBLESIDE
-                }, scene);
-                bladeMesh.material = bladeMat;
-                bladeMesh.parent = bRoot;
-
-                // Casquillo cilíndrico de raíz conectado al buje
-                const rootCollar = BABYLON.MeshBuilder.CreateCylinder(bladeName + "_collar", {
-                    diameter: isTripala ? 0.007 : 0.009,
-                    height: isTripala ? 0.006 : 0.008,
-                    tessellation: 16
-                }, scene);
-                rootCollar.rotation.z = Math.PI / 2;
-                rootCollar.position.set(rHub * 0.9, 0, 0);
-                rootCollar.material = bladeMat;
-                rootCollar.parent = bRoot;
-
-                // Punta redondeada aerodinámica (Bullnose tip)
-                const tipCap = BABYLON.MeshBuilder.CreateSphere(bladeName + "_tip", {
-                    diameterX: 0.004,
-                    diameterY: 0.0016,
-                    diameterZ: 0.005,
-                    segments: 10
-                }, scene);
-                tipCap.position.set(bladeRadius, 0.002, -0.006 * (isCw ? 1.0 : -1.0));
-                tipCap.material = hasSilverTip ? propSilverTipMat : bladeMat;
-                tipCap.parent = bRoot;
-
-                // Franja reflectante plateada en la punta (como en la foto de referencia DJI 9453F)
-                if (hasSilverTip) {
-                    const bandWidth = bladeRadius * 0.12;
-                    const silverBand = BABYLON.MeshBuilder.CreateBox(bladeName + "_silver", {
-                        width: bandWidth,
-                        height: 0.0022,
-                        depth: 0.008
-                    }, scene);
-                    silverBand.position.set(bladeRadius - (bandWidth / 2), 0.0018, -0.004 * (isCw ? 1.0 : -1.0));
-                    silverBand.rotation.y = (13.0 * Math.PI / 180.0) * (isCw ? -1 : 1);
-                    silverBand.material = propSilverTipMat;
-                    silverBand.parent = bRoot;
-                }
-
-                return bRoot;
+                return node;
             }
 
             for (let b = 0; b < armCount; b++) {
                 const ang = (b * Math.PI * 2) / armCount;
-                const pNode = new BABYLON.TransformNode("propNode_" + b, scene);
+                const pNode = new BABYLON.TransformNode("pNode_" + b, scene);
                 pNode.parent = propGroup;
-                pNode.position.set(Math.cos(ang) * armRadius, 0.044, Math.sin(ang) * armRadius);
+                pNode.position.set(Math.cos(ang) * armRadius, 0.040, Math.sin(ang) * armRadius);
 
                 const isCw = (b % 2 === 0);
+                const bladeRadius = isRacer ? 0.065 : (isHexa ? 0.165 : 0.145);
+                const isTriBlade = isRacer;
+                const isFolding = !isRacer;
 
-                if (isRacer) {
-                    // Buje central compacto de alta resistencia
-                    const hub = BABYLON.MeshBuilder.CreateCylinder("hub_" + b, {
-                        diameterTop: 0.019,
-                        diameterBottom: 0.022,
-                        height: 0.012,
-                        tessellation: 32
-                    }, scene);
-                    hub.material = propPolyMat;
-                    hub.parent = pNode;
-
-                    // Tuerca autoblocante M5 Nyloc de aluminio con cabeza hexagonal
-                    const nutFlange = BABYLON.MeshBuilder.CreateCylinder("nutFlange_" + b, { diameter: 0.014, height: 0.002, tessellation: 20 }, scene);
-                    nutFlange.position.y = 0.007;
-                    nutFlange.material = steelMat;
-                    nutFlange.parent = pNode;
-
-                    const nutHex = BABYLON.MeshBuilder.CreateCylinder("nutHex_" + b, { diameter: 0.011, height: 0.007, tessellation: 6 }, scene);
-                    nutHex.position.y = 0.011;
-                    nutHex.material = steelMat;
-                    nutHex.parent = pNode;
-
-                    const nutNylon = BABYLON.MeshBuilder.CreateCylinder("nutNylon_" + b, { diameterTop: 0.005, diameterBottom: 0.008, height: 0.002 }, scene);
-                    nutNylon.position.y = 0.015;
-                    nutNylon.material = isCw ? propCcwMat : propCwMat;
-                    nutNylon.parent = pNode;
-
-                    // 3 Palas aerodinámicas curvadas a 120° (HQProp 5x4.3x3 V1S)
-                    for (let p = 0; p < 3; p++) {
-                        const bladeAng = (p * Math.PI * 2) / 3;
-                        createAerodynamicBladeMesh(
-                            `blade_${b}_${p}`,
-                            0.076,
-                            isCw,
-                            true,
-                            propWhiteMat,
-                            pNode,
-                            bladeAng,
-                            false
-                        );
-                    }
-                } else {
-                    // Hélice bipala de fibra de carbono tipo DJI 9453F / Autel con franjas plateadas en punta
-                    const hub = BABYLON.MeshBuilder.CreateCylinder("hub_" + b, {
-                        diameterTop: 0.024,
-                        diameterBottom: 0.027,
-                        height: 0.015,
-                        tessellation: 32
-                    }, scene);
-                    hub.material = carbonMat;
-                    hub.parent = pNode;
-
-                    // Tuerca autoblocante bala mecanizada CNC anodizada en rojo
-                    const nutFlange = BABYLON.MeshBuilder.CreateCylinder("nutFlange_" + b, { diameter: 0.018, height: 0.003, tessellation: 24 }, scene);
-                    nutFlange.position.y = 0.0085;
-                    nutFlange.material = redCncMat;
-                    nutFlange.parent = pNode;
-
-                    const nutBullet = BABYLON.MeshBuilder.CreateCylinder("nutBullet_" + b, { diameterTop: 0.003, diameterBottom: 0.014, height: 0.014, tessellation: 20 }, scene);
-                    nutBullet.position.y = 0.016;
-                    nutBullet.material = redCncMat;
-                    nutBullet.parent = pNode;
-
-                    // Eje M5 central de motor
-                    const m5Shaft = BABYLON.MeshBuilder.CreateCylinder("m5Shaft_" + b, { diameter: 0.0048, height: 0.018 }, scene);
-                    m5Shaft.position.y = 0.012;
-                    m5Shaft.material = steelMat;
-                    m5Shaft.parent = pNode;
-
-                    // 2 Palas opuestas a 180° con perfil curvado Clark-Y y franja plateada reflectante en punta
-                    [0, Math.PI].forEach((bladeAng, p) => {
-                        createAerodynamicBladeMesh(
-                            `blade_${b}_${p}`,
-                            0.145,
-                            isCw,
-                            false,
-                            carbonMat,
-                            pNode,
-                            bladeAng,
-                            true
-                        );
-
-                        // Pasador / perno de acero inoxidable pulido en la raíz (hélice plegable)
-                        const pivotPin = BABYLON.MeshBuilder.CreateCylinder(`pivotPin_${b}_${p}`, { diameter: 0.0035, height: 0.016, tessellation: 14 }, scene);
-                        pivotPin.position.set(Math.cos(bladeAng) * 0.011, 0, Math.sin(bladeAng) * 0.011);
-                        pivotPin.material = steelMat;
-                        pivotPin.parent = pNode;
-                    });
-                }
-
+                const propMesh = createAerodynamicBladeMesh(
+                    `blade_${b}`,
+                    isCw,
+                    bladeRadius,
+                    isTriBlade,
+                    isFolding
+                );
+                propMesh.parent = pNode;
                 propNodes.push(pNode);
             }
 
             PARTS.push({
                 id: 8,
-                key: "helices",
-                category: "AERODINÁMICA Y PROPULSIÓN",
-                shortTag: isRacer ? "🌀 4 HÉLICES TRIPALA AERODINÁMICAS" : `🌀 ${armCount} HÉLICES CLARK-Y 12x4.5"`,
-                name: isRacer ? "Juego de 4 Hélices Tripala HQProp 5x4.3x3 V1S (Perfil Alar Curvado)" : `Juego de ${armCount} Hélices Plegables 12x4.5" Clark-Y con Franjas Reflectantes`,
-                material: isRacer ? "Policarbonato de Alta Resistencia HQProp + Tuercas M5 Nyloc" : "Fibra de Carbono Compuesta Toray + Puntas Reflectantes + Tuercas CNC Al 7075",
-                specs: isRacer ? { perfil: "NACA 4412 Cambered Airfoil", torsión: "Washout Progresivo 28° a 13°", traccion: "1890g / motor (7566g Total)", peso: "4.2g por hélice" } : { perfil: "Clark-Y Aerodinámico Curvado", puntas: "Franjas Plateadas Reflectantes de Alta Visibilidad", traccionNominal: "1150g @ 6500 RPM" },
-                desc: isRacer ? "Hélices tripala con perfil alar convexo, borde de fuga afilado y torsión progresiva para máximo empuje sin cavitación." : "Hélices plegables de bajo ruido con perfil curvado Clark-Y y tuercas autoblocantes mecanizadas.",
-                errorReal: "Si se invierte el sentido de giro de una hélice (poner CW en lugar de CCW), ese motor empujará hacia el suelo en vez de hacia arriba, provocando un volteo catastrófico inmediato al despegar ('Flip of Death').",
+                key: "helices_prop",
+                category: "AERODINÁMICA Y VECTOR DE SUSTENTACIÓN",
+                shortTag: isRacer ? "🌀 HÉLICES TRI-PALA 5146" : (isHexa ? "🌀 HÉLICES 15X5.5 3K" : "🌀 HÉLICES CLARK-Y 12X4.5"),
+                name: isRacer ? "4 Hélices Tri-Pala 51466 Policarbonato Reforzado + Hub Roscado M5" : "Hélices Plegables Clark-Y 12x4.5 con Franja Plateada DJI",
+                material: isRacer ? "Policarbonato Makrolon High-Gloss + Buje CNC Titanio Nyloc M5" : "Fibra Compuesta de Carbono + Resina Epóxica + Franja Metálica",
+                specs: isRacer ? { geometria: "Tri-Pala 5.1 x 4.66 Pulgadas", perfil: "NACA 4412 / Clark-Y Curvado Continuo", torsión: "Washout Progresivo 28° a 14°", rpmMax: "32,000 RPM" } : { paso: "12x4.5 Pulgadas", perfil: "Clark-Y Curvado", balanceo: "< 0.02 g/mm" },
+                desc: isRacer ? "Palas aerodinámicas de competición con curvatura de presión extrados/intrados continua y torsión de paso variable para máximo empuje estático y respuesta supersónica." : "Generan la columna de sustentación aerodinámica mediante perfil Clark-Y asimétrico.",
+                errorReal: "Cualquier desportilladura o deformación en el perfil curvado inducirá desbalanceo dinámico, vibraciones destructivas y pérdida de empuje.",
                 group: propGroup,
-                benchPos: new BABYLON.Vector3(0.48, 0.025, -0.45),
+                benchPos: new BABYLON.Vector3(0.0, 0.025, 0.45),
                 assembledPos: new BABYLON.Vector3(0, 0, 0),
-                inspectPos: new BABYLON.Vector3(0.0, 0.035, 0.02),
+                inspectPos: new BABYLON.Vector3(0.0, 0.28, -0.15),
                 isAssembled: false
             });
 
@@ -2404,14 +2626,24 @@ export default class DronComponent implements IScript {
             });
 
             // 4. Colocar la pieza examinada sobre la peana sin traspasarla (alturas milimétricas por pieza)
-            const showroomYOffsets: { [id: number]: number } = {
-                1: 0.021,   // Chasis inf + PDB (apoya plana en la superficie)
+            const isCurrentRacer = (activePrototypeId === "drl_racer");
+            const showroomYOffsets: { [id: number]: number } = isCurrentRacer ? {
+                1: 0.014,   // Chasis inf + PDB apoyada plana en el pedestal
+                2: 0.016,   // 4 Brazos independientes con tornillos apoyados planos
+                3: 0.022,   // 4 Motores apoyados en sus bases sobre el pedestal
+                4: 0.028,   // Cámara FPV montada en sus soportes de carbono + FC Stack
+                5: 0.022,   // Placa Superior de carbono con aleta dorsal apoyada en el pedestal
+                6: 0.030,   // Batería LiPo 6S apoyada plana sobre el pedestal
+                7: 0.024,   // Transmisor VTX HD apoyado sobre el pedestal
+                8: 0.022    // Hélices Tri-pala apoyadas sobre el pedestal
+            } : {
+                1: 0.021,   // Chasis inf + PDB
                 2: 0.038,   // Brazos + ESCs
                 3: 0.024,   // Motores
                 4: 0.030,   // Pixhawk + GPS
-                5: 0.220,   // Chasis Sup + Patas
-                6: 0.032,   // Batería LiPo (apoyada perfectamente sobre el pedestal sin hundirse)
-                7: 0.160,   // Tanque Extintor / Transponder
+                5: 0.180,   // Chasis Sup + Patas
+                6: 0.032,   // Batería LiPo
+                7: 0.120,   // Tanque Extintor
                 8: 0.028    // Hélices
             };
 
