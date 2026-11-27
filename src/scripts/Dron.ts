@@ -82,7 +82,7 @@ export default class DronComponent implements IScript {
         }
 
         // ================= CÁMARA PRINCIPAL INTERACTIVA =================
-        const camera = new BABYLON.ArcRotateCamera("dronWorkCam", -Math.PI / 2, Math.PI / 2.8, 1.25, new BABYLON.Vector3(0, 0.14, 0.02), scene);
+        const camera = new BABYLON.ArcRotateCamera("dronWorkCam", -Math.PI / 2, Math.PI / 2.7, 2.10, new BABYLON.Vector3(-0.70, 0.14, 0.02), scene);
         if (canvas) {
             camera.attachControl(canvas, true);
         }
@@ -95,7 +95,7 @@ export default class DronComponent implements IScript {
         camera.maxZ = 80.0;
         camera.lowerBetaLimit = 0.18;       // ~10°: Vista superior cenital sin invertir
         camera.upperBetaLimit = Math.PI / 2.05; // ~87°: Ángulo a ras de mesa sin atravesar la madera
-        camera.panningSensibility = 0;      // Mantiene la cámara siempre fijada al centro exacto del dron
+        camera.panningSensibility = 1000;   // Permite paneo con clic derecho o dos dedos para navegar entre el dron y la mesa de herramientas
         scene.activeCamera = camera;
         scene.activeCameras = [camera];
 
@@ -614,6 +614,102 @@ export default class DronComponent implements IScript {
         tableTop.freezeWorldMatrix();
         cuttingMat.freezeWorldMatrix();
 
+        // ================= MESA DE HERRAMIENTAS Y REPUESTOS MIXTOS =================
+        // Mesa extendida lateral izquierda conectada para banco de componentes
+        const toolTable = BABYLON.MeshBuilder.CreateBox("toolTable", { width: 1.65, height: 0.05, depth: 1.70 }, scene);
+        toolTable.position.set(-1.60, -0.025, 0);
+        toolTable.parent = workbenchRoot;
+        toolTable.material = woodMat;
+        toolTable.receiveShadows = true;
+
+        // Alfombrilla ESD industrial de alta resistencia para herramientas y repuestos
+        const toolMat = BABYLON.MeshBuilder.CreateBox("toolMat", { width: 1.55, height: 0.008, depth: 1.55 }, scene);
+        toolMat.position.set(-1.60, 0.004, 0.02);
+        toolMat.parent = workbenchRoot;
+        toolMat.receiveShadows = true;
+
+        const toolTex = new BABYLON.DynamicTexture("toolTex", 1024, scene, false);
+        const tCtxMat = toolTex.getContext();
+        // Fondo pizarra ESD
+        tCtxMat.fillStyle = "#1e293b";
+        tCtxMat.fillRect(0, 0, 1024, 1024);
+
+        // Bordes perimetrales con franjas diagonales de advertencia aeronáutica (amarillo y negro)
+        for (let b = 0; b < 1024; b += 40) {
+            tCtxMat.fillStyle = "#eab308";
+            tCtxMat.fillRect(b, 0, 20, 26);
+            tCtxMat.fillRect(b, 998, 20, 26);
+            tCtxMat.fillRect(0, b, 26, 20);
+            tCtxMat.fillRect(998, b, 26, 20);
+        }
+
+        // Rejilla de compartimentos milimétricos grabada en la mesa
+        tCtxMat.strokeStyle = "rgba(148, 163, 184, 0.22)";
+        tCtxMat.lineWidth = 1;
+        for (let gx = 35; gx < 1000; gx += 40) {
+            tCtxMat.beginPath();
+            tCtxMat.moveTo(gx, 26); tCtxMat.lineTo(gx, 998);
+            tCtxMat.stroke();
+        }
+        for (let gy = 35; gy < 1000; gy += 40) {
+            tCtxMat.beginPath();
+            tCtxMat.moveTo(26, gy); tCtxMat.lineTo(998, gy);
+            tCtxMat.stroke();
+        }
+
+        // Señalización técnica en la superficie de la mesa
+        tCtxMat.fillStyle = "#38bdf8";
+        tCtxMat.font = "bold 24px sans-serif";
+        tCtxMat.fillText("MESA DE HERRAMIENTAS • BANCO DE PIEZAS MIXTAS", 50, 60);
+        tCtxMat.fillStyle = "#94a3b8";
+        tCtxMat.font = "15px sans-serif";
+        tCtxMat.fillText("SELECCIONA Y ARRASTRA LAS PIEZAS COMPATIBLES AL CHASIS CENTRAL", 50, 85);
+
+        // 4 Zonas marcadas para propulsión, aviónica, estructura y energía
+        tCtxMat.strokeStyle = "rgba(0, 229, 255, 0.45)";
+        tCtxMat.lineWidth = 1.5;
+        tCtxMat.strokeRect(45, 110, 440, 410);
+        tCtxMat.strokeRect(520, 110, 450, 410);
+        tCtxMat.strokeRect(45, 545, 440, 425);
+        tCtxMat.strokeRect(520, 545, 450, 425);
+
+        tCtxMat.fillStyle = "rgba(0, 229, 255, 0.65)";
+        tCtxMat.font = "bold 13px sans-serif";
+        tCtxMat.fillText("ZONA 1: PROPULSIÓN & HÉLICES", 60, 135);
+        tCtxMat.fillText("ZONA 2: MOTORES & ESCs", 535, 135);
+        tCtxMat.fillText("ZONA 3: FUSELAJES & ESTRUCTURA", 60, 570);
+        tCtxMat.fillText("ZONA 4: ENERGÍA & AVIONICA", 535, 570);
+
+        toolTex.update();
+
+        const toolMatPbr = new BABYLON.PBRMaterial("toolMatPbr", scene);
+        toolMatPbr.metallic = 0.08;
+        toolMatPbr.roughness = 0.38;
+        toolMatPbr.albedoTexture = toolTex;
+        toolMat.material = toolMatPbr;
+
+        toolTable.alwaysSelectAsActiveMesh = true;
+        toolMat.alwaysSelectAsActiveMesh = true;
+        toolTable.freezeWorldMatrix();
+        toolMat.freezeWorldMatrix();
+
+        // Accesorios reales en la mesa de herramientas: Multímetro, estación de soldar y regleta
+        const dmmBody = BABYLON.MeshBuilder.CreateBox("dmmBody", { width: 0.09, height: 0.026, depth: 0.14 }, scene);
+        dmmBody.position.set(-2.15, 0.020, 0.52);
+        dmmBody.rotation.y = -0.22;
+        dmmBody.parent = workbenchRoot;
+        const dmmMat = new BABYLON.PBRMaterial("dmmMat", scene);
+        dmmMat.albedoColor = new BABYLON.Color3(0.92, 0.60, 0.08); // Amarillo Fluke industrial
+        dmmBody.material = dmmMat;
+
+        const solderBase = BABYLON.MeshBuilder.CreateBox("solderBase", { width: 0.10, height: 0.032, depth: 0.11 }, scene);
+        solderBase.position.set(-2.20, 0.022, -0.55);
+        solderBase.rotation.y = 0.15;
+        solderBase.parent = workbenchRoot;
+        const solderMat = new BABYLON.PBRMaterial("solderMat", scene);
+        solderMat.albedoColor = new BABYLON.Color3(0.10, 0.35, 0.65); // Azul Hakko
+        solderBase.material = solderMat;
+
         // ================= ACCESORIOS REALISTAS DE TALLER (COMO REFERENCIA DRL) =================
         // 1. Emisora de Radio Control FPV (Transmisor estilo Radiomaster / Taranis) sobre la mesa
         const radioGroup = new BABYLON.TransformNode("radioGroup", scene);
@@ -724,8 +820,7 @@ export default class DronComponent implements IScript {
             tray.material = steelMat;
             return tray;
         }
-        makeTray(-0.95, -0.32, 0.40, 0.32);
-        makeTray(-0.95, 0.32, 0.40, 0.32);
+        // Bandejas en el extremo derecho del taller
         makeTray(0.95, -0.32, 0.40, 0.32);
         makeTray(0.95, 0.32, 0.40, 0.32);
 
@@ -838,6 +933,10 @@ export default class DronComponent implements IScript {
 
         let activePrototypeId = "drl_racer"; // "drl_racer" | "dji_matrice" | "zipline_vtol" | "agras_titan"
         let PARTS: any[] = [];
+        let ALL_WORKSHOP_PARTS: any[] = [];
+        let isWorkshopInitialized = false;
+        let showIncompatibilityError: (part: any) => void = () => {};
+        let showToastMessage: (type: "success" | "info" | "warn", msg: string) => void = () => {};
         let propNodes: BABYLON.TransformNode[] = [];
         let aeroSystemRoot: BABYLON.TransformNode | null = null;
         let isAeroVisible = false; // Desactivado por defecto en banco para ahorrar 15+ FPS (activable con botón o en vuelo)
@@ -860,41 +959,21 @@ export default class DronComponent implements IScript {
             });
         }
 
-        function buildDroneComponents(protoType: string) {
-            // Limpiar partes anteriores y componentes de telemetría previa
-            droneRoot.getChildren().forEach((c: any) => c.dispose());
-            PARTS = [];
-            propNodes = [];
-            navLeds = [];
-            thrustVectorMeshes.forEach(tv => tv.label.dispose());
-            thrustVectorMeshes = [];
-            downwashVortices = [];
-
+        function buildDronePartsForModel(protoType: string): any[] {
             const isRacer = (protoType === "drl_racer");
             const isMatrice = (protoType === "dji_matrice");
             const isVtol = (protoType === "zipline_vtol");
             const isTitan = (protoType === "agras_titan");
-            const isHexa = isTitan; // Retrocompatibilidad con lógica de telemetría
+            const isHexa = isTitan;
 
             const armCount = isTitan ? 4 : (isVtol ? 2 : 4);
             const armRadius = isRacer ? 0.165 : (isMatrice ? 0.35 : (isVtol ? 0.36 : 0.42));
-            const droneRestY = isRacer ? 0.045 : (isMatrice ? 0.235 : (isVtol ? 0.065 : 0.310));
-
-            droneRoot.position.set(0, droneRestY, 0.02);
-
-            // Re-centrar suavemente la cámara en el centro exacto del modelo activo
-            const targetY = isRacer ? 0.08 : (isMatrice ? 0.22 : (isVtol ? 0.12 : 0.28));
-            const targetRadius = isRacer ? 1.25 : (isMatrice ? 1.65 : (isVtol ? 1.75 : 1.95));
-            if (!isFlightMode && !isIsolatedInspection) {
-                camera.setTarget(new BABYLON.Vector3(0, targetY, 0.02));
-                camera.radius = targetRadius;
-                lastWorkshopCamTarget = new BABYLON.Vector3(0, targetY, 0.02);
-                lastWorkshopCamRadius = targetRadius;
-            }
+            const droneName = isRacer ? "DRL Racer4 Pro" : (isMatrice ? "DJI Matrice 350 RTK" : (isVtol ? "Zipline / Milvus VTOL" : "Titan Agras Coaxial"));
+            const modelParts: any[] = [];
 
             // --- 1. Chasis Inferior + PDB / Fuselaje Principal ---
-            const bottomGroup = new BABYLON.TransformNode("bottomGroup", scene);
-            bottomGroup.parent = droneRoot;
+            const bottomGroup = new BABYLON.TransformNode(protoType + "_bottomGroup", scene);
+            bottomGroup.parent = workbenchRoot;
 
             if (isRacer) {
                 // Fuselaje central de carreras en carbono 3K (3.0mm) biselado
@@ -1047,7 +1126,9 @@ export default class DronComponent implements IScript {
                 }
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 1,
                 key: "chasis_inf",
                 category: "ESTRUCTURA Y FUSELAJE PRINCIPAL",
@@ -1065,8 +1146,8 @@ export default class DronComponent implements IScript {
             });
 
             // --- 2. Brazos y Superficies Aerodinámicas ---
-            const armGroup = new BABYLON.TransformNode("armGroup", scene);
-            armGroup.parent = droneRoot;
+            const armGroup = new BABYLON.TransformNode(protoType + "_armGroup", scene);
+            armGroup.parent = workbenchRoot;
 
             if (isRacer) {
                 // 4 Brazos independientes de carbono 3K macizo de 5mm con perfil cónico
@@ -1211,7 +1292,9 @@ export default class DronComponent implements IScript {
                 }
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 2,
                 key: "brazos_tubulares",
                 category: "PROPULSIÓN Y ESTRUCTURAS DE SUSTENTACIÓN",
@@ -1229,8 +1312,8 @@ export default class DronComponent implements IScript {
             });
 
             // --- 3. Planta Motriz / Motores ---
-            const motorGroup = new BABYLON.TransformNode("motorGroup", scene);
-            motorGroup.parent = droneRoot;
+            const motorGroup = new BABYLON.TransformNode(protoType + "_motorGroup", scene);
+            motorGroup.parent = workbenchRoot;
 
             if (isRacer) {
                 // 4 Motores 2207 1950KV Unibell CNC con 12 aspas de turbina
@@ -1367,7 +1450,9 @@ export default class DronComponent implements IScript {
                 }
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 3,
                 key: "motores_brushless",
                 category: "PLANTA MOTRIZ Y PROPULSIÓN",
@@ -1385,8 +1470,8 @@ export default class DronComponent implements IScript {
             });
 
             // --- 4. Aviónica / Sensores / Carga Óptica ---
-            const fcGroup = new BABYLON.TransformNode("fcGroup", scene);
-            fcGroup.parent = droneRoot;
+            const fcGroup = new BABYLON.TransformNode(protoType + "_fcGroup", scene);
+            fcGroup.parent = workbenchRoot;
 
             if (isRacer) {
                 // Cámara RunCam Phoenix 2 + FC F7 + Antena Foxeer Lollipop
@@ -1512,7 +1597,9 @@ export default class DronComponent implements IScript {
                 });
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 4,
                 key: "pixhawk_gps",
                 category: "AVIÓNICA, SENSORES Y CARGA ÓPTICA",
@@ -1530,8 +1617,8 @@ export default class DronComponent implements IScript {
             });
 
             // --- 5. Estructura Superior / Canopia / Tren de Aterrizaje ---
-            const structGroup = new BABYLON.TransformNode("structGroup", scene);
-            structGroup.parent = droneRoot;
+            const structGroup = new BABYLON.TransformNode(protoType + "_structGroup", scene);
+            structGroup.parent = workbenchRoot;
 
             if (isRacer) {
                 // Top Plate de carbono con recortes en diamante y aleta dorsal de tiburón TPU
@@ -1615,7 +1702,9 @@ export default class DronComponent implements IScript {
                 });
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 5,
                 key: "chasis_sup",
                 category: "ESTRUCTURA SUPERIOR, CANOPIA Y TREN",
@@ -1633,8 +1722,8 @@ export default class DronComponent implements IScript {
             });
 
             // --- 6. Sistema de Almacenamiento de Energía / Baterías ---
-            const battGroup = new BABYLON.TransformNode("battGroup", scene);
-            battGroup.parent = droneRoot;
+            const battGroup = new BABYLON.TransformNode(protoType + "_battGroup", scene);
+            battGroup.parent = workbenchRoot;
 
             if (isRacer) {
                 // Pack LiPo 6S Graphene Tattu R-Line v5.0
@@ -1701,7 +1790,9 @@ export default class DronComponent implements IScript {
                 });
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 6,
                 key: "bateria_pila",
                 category: "ALMACENAMIENTO DE ENERGÍA Y POTENCIA",
@@ -1719,8 +1810,8 @@ export default class DronComponent implements IScript {
             });
 
             // --- 7. Carga Útil Especializada / Payload ---
-            const payloadGroup = new BABYLON.TransformNode("payloadGroup", scene);
-            payloadGroup.parent = droneRoot;
+            const payloadGroup = new BABYLON.TransformNode(protoType + "_payloadGroup", scene);
+            payloadGroup.parent = workbenchRoot;
 
             if (isRacer) {
                 // VTX HD 1000mW aletado CNC + Transponder DRL
@@ -1806,7 +1897,9 @@ export default class DronComponent implements IScript {
                 });
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 7,
                 key: "tanque_extintor",
                 category: "CARGA ÚTIL Y SISTEMAS DE MISIÓN",
@@ -1824,8 +1917,8 @@ export default class DronComponent implements IScript {
             });
 
             // --- 8. Hélices y Rotores de Sustentación ---
-            const propGroup = new BABYLON.TransformNode("propGroup", scene);
-            propGroup.parent = droneRoot;
+            const propGroup = new BABYLON.TransformNode(protoType + "_propGroup", scene);
+            propGroup.parent = workbenchRoot;
 
             function createAerodynamicBladeMesh(name: string, isCw: boolean, radius: number, isTriBlade: boolean, isFoldingDji: boolean) {
                 const node = new BABYLON.TransformNode(name, scene);
@@ -1962,7 +2055,9 @@ export default class DronComponent implements IScript {
                 }
             }
 
-            PARTS.push({
+            modelParts.push({
+                droneId: protoType,
+                droneName: droneName,
                 id: 8,
                 key: "helices_prop",
                 category: "AERODINÁMICA Y VECTOR DE SUSTENTACIÓN",
@@ -1979,53 +2074,106 @@ export default class DronComponent implements IScript {
                 isAssembled: false
             });
 
-            // --- 9. Luces de Navegación Aeronáutica FAA (nodo independiente para no aparecer al aislar el tren) ---
-            navLeds = [];
-            const navLedsGroup = new BABYLON.TransformNode("navLedsGroup", scene);
-            navLedsGroup.parent = droneRoot;
+            // Registrar proyectores de sombras suaves
+            [bottomGroup, armGroup, motorGroup, fcGroup, structGroup, battGroup, payloadGroup, propGroup].forEach(registerShadowCasters);
 
-            // LED Verde (Estribor / Starboard) en brazo delantero derecho (b = 0)
-            const ledGreen = BABYLON.MeshBuilder.CreateSphere("ledGreen", { diameter: 0.016 }, scene);
-            ledGreen.position.set(Math.cos(0) * (armRadius + 0.025), 0.025, Math.sin(0) * (armRadius + 0.025));
-            ledGreen.material = ledGreenMat;
-            ledGreen.parent = navLedsGroup;
-            navLeds.push({ mesh: ledGreen, type: "green" });
+            return modelParts;
+        }
 
-            // LED Rojo (Babor / Port) en brazo delantero izquierdo
-            const angRed = isHexa ? (Math.PI * 2 / 3) : (Math.PI / 2);
-            const ledRed = BABYLON.MeshBuilder.CreateSphere("ledRed", { diameter: 0.016 }, scene);
-            ledRed.position.set(Math.cos(angRed) * (armRadius + 0.025), 0.025, Math.sin(angRed) * (armRadius + 0.025));
-            ledRed.material = ledRedMat;
-            ledRed.parent = navLedsGroup;
-            navLeds.push({ mesh: ledRed, type: "red" });
+        // ================= INICIALIZACIÓN MAESTRA DE LAS 32 PIEZAS DEL TALLER =================
+        function initAllWorkshopParts() {
+            ALL_WORKSHOP_PARTS = [];
+            const models = ["drl_racer", "dji_matrice", "zipline_vtol", "agras_titan"];
+            models.forEach(m => {
+                const mParts = buildDronePartsForModel(m);
+                ALL_WORKSHOP_PARTS.push(...mParts);
+            });
 
-            // LED Blanco Strobe de Alta Intensidad (Popa / Tren de aterrizaje trasero)
-            const ledStrobe = BABYLON.MeshBuilder.CreateSphere("ledStrobe", { diameter: 0.020 }, scene);
-            ledStrobe.position.set(0, -0.19, -0.16);
-            ledStrobe.material = ledStrobeWhiteMat;
-            ledStrobe.parent = navLedsGroup;
-            navLeds.push({ mesh: ledStrobe, type: "strobe" });
+            // 32 Ranuras en la Mesa de Herramientas extendida (4 columnas x 8 filas)
+            const toolSlots: BABYLON.Vector3[] = [];
+            for (let c = 0; c < 4; c++) {
+                const sx = -1.02 - (c * 0.35); // -1.02, -1.37, -1.72, -2.07
+                for (let r = 0; r < 8; r++) {
+                    const sz = -0.58 + (r * 0.165); // -0.58 a +0.58
+                    toolSlots.push(new BABYLON.Vector3(sx, 0.024, sz));
+                }
+            }
+
+            // Permutación fija pseudoaleatoria (distribución mixta de todas las piezas sin importar el orden)
+            const perm = [
+                18, 3, 27, 8, 19, 0, 31, 5,
+                22, 11, 2, 29, 16, 7, 24, 13,
+                1, 20, 9, 30, 17, 4, 25, 12,
+                6, 23, 10, 28, 15, 21, 14, 26
+            ];
+
+            ALL_WORKSHOP_PARTS.forEach((p: any, idx: number) => {
+                const slotIdx = perm[idx % perm.length];
+                p.benchPos = toolSlots[slotIdx].clone();
+                p.group.parent = workbenchRoot;
+                p.group.position.copyFrom(p.benchPos);
+                p.group.rotation.set(0, 0, 0);
+                p.isAssembled = false;
+                p.group.getChildMeshes().forEach((m: any) => {
+                    m.alwaysSelectAsActiveMesh = true;
+                });
+            });
+        }
+
+        function buildDroneComponents(protoType: string) {
+            if (!isWorkshopInitialized) {
+                initAllWorkshopParts();
+                isWorkshopInitialized = true;
+            }
+
+            activePrototypeId = protoType;
+            const isRacer = (protoType === "drl_racer");
+            const isMatrice = (protoType === "dji_matrice");
+            const isVtol = (protoType === "zipline_vtol");
+            const isTitan = (protoType === "agras_titan");
+
+            const armCount = isTitan ? 4 : (isVtol ? 2 : 4);
+            const armRadius = isRacer ? 0.165 : (isMatrice ? 0.35 : (isVtol ? 0.36 : 0.42));
+            const droneRestY = isRacer ? 0.045 : (isMatrice ? 0.235 : (isVtol ? 0.065 : 0.310));
+
+            droneRoot.position.set(0, droneRestY, 0.02);
+
+            // Centrar cámara mostrando el taller completo
+            if (!isFlightMode && !isIsolatedInspection) {
+                camera.setTarget(new BABYLON.Vector3(-0.65, 0.14, 0.02));
+                camera.radius = 2.35;
+            }
+
+            // Seleccionar las 8 piezas correspondientes al modelo activo
+            PARTS = ALL_WORKSHOP_PARTS.filter((p: any) => p.droneId === protoType);
+
+            // Mantener acopladas al dron las piezas ya armadas, y dejar el resto en la mesa de herramientas
+            ALL_WORKSHOP_PARTS.forEach((p: any) => {
+                if (p.droneId === protoType && p.isAssembled) {
+                    p.group.parent = droneRoot;
+                    p.group.position.set(0, 0, 0);
+                    p.group.rotation.set(0, 0, 0);
+                } else {
+                    p.group.parent = workbenchRoot;
+                    p.group.position.copyFrom(p.benchPos);
+                    p.group.rotation.set(0, 0, 0);
+                }
+                p.group.setEnabled(true);
+            });
+
+            // Registrar nodos de hélices del modelo activo para la simulación de giro
+            propNodes = [];
+            droneRoot.getChildTransformNodes().forEach(tn => {
+                const n = tn.name.toLowerCase();
+                if (n.includes("propnode") || n.includes("pushernode")) {
+                    propNodes.push(tn);
+                }
+            });
 
             // Construir sistema de Vectores Aerodinámicos & Envolvente Espacial (Referencia Tierra)
             buildAeroVisualizationSystem(armCount, armRadius);
 
-            // Registrar proyectores de sombras suaves
-            [bottomGroup, armGroup, motorGroup, fcGroup, structGroup, battGroup, payloadGroup, propGroup].forEach(registerShadowCasters);
-
-            // Recrear etiquetas y comenzar 100% ARMADO en el centro del banco de trabajo
             create3DLabels();
-            PARTS.forEach(p => {
-                p.group.position.copyFrom(p.assembledPos);
-                p.group.rotation.set(0, 0, 0);
-                p.isAssembled = true;
-            });
-            hl.removeAllMeshes();
-            // Prevenir parpadeo o desaparición por frustum culling al rotar la cámara orbital
-            droneRoot.getChildMeshes().forEach((m: any) => {
-                m.alwaysSelectAsActiveMesh = true;
-                m.computeWorldMatrix(true);
-            });
-
             updateLabelsVisibility();
             updateHUD();
             buildPartsDrawerCards();
@@ -2306,12 +2454,37 @@ export default class DronComponent implements IScript {
             }
         }
 
+        function returnPartToBench(part: any) {
+            if (!part) return;
+            const startPos = part.group.position.clone();
+            const endPos = part.benchPos.clone();
+            const startTime = performance.now();
+            const duration = 320;
+
+            part.group.parent = workbenchRoot;
+
+            const obs = scene.onBeforeRenderObservable.add(() => {
+                const elapsed = performance.now() - startTime;
+                const t = Math.min(elapsed / duration, 1.0);
+                const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+                part.group.position = BABYLON.Vector3.Lerp(startPos, endPos, ease);
+
+                if (t >= 1.0) {
+                    part.group.position.copyFrom(endPos);
+                    part.group.rotation.set(0, 0, 0);
+                    scene.onBeforeRenderObservable.remove(obs);
+                }
+            });
+        }
+
         function snapPartToAssembled(part: any, onComplete?: () => void) {
             if (!part) return;
             const startPos = part.group.position.clone();
-            const endPos = part.assembledPos;
+            const endPos = new BABYLON.Vector3(0, 0, 0);
             const startTime = performance.now();
             const duration = 280;
+
+            part.group.parent = droneRoot;
 
             hl.removeAllMeshes();
             part.group.getChildMeshes().forEach((m: any) => hl.addMesh(m, BABYLON.Color3.FromHexString("#10b981")));
@@ -2323,7 +2496,7 @@ export default class DronComponent implements IScript {
                 part.group.position = BABYLON.Vector3.Lerp(startPos, endPos, ease);
 
                 if (t >= 1.0) {
-                    part.group.position.copyFrom(endPos);
+                    part.group.position.set(0, 0, 0);
                     part.group.rotation.set(0, 0, 0);
                     part.isAssembled = true;
                     scene.onBeforeRenderObservable.remove(obs);
@@ -2333,8 +2506,8 @@ export default class DronComponent implements IScript {
                     updatePartsDrawer();
 
                     const assembledCount = PARTS.filter(p => p.isAssembled).length;
-                    if (assembledCount === PARTS.length) {
-                        showAssemblyCelebrationToast();
+                    if (assembledCount === PARTS.length && !isFlightMode) {
+                        showToastMessage("success", "🏆 ¡DRON 100% ENSAMBLADO! Certificación de vuelo aprobada.");
                     }
                     if (onComplete) onComplete();
                 }
@@ -2345,38 +2518,50 @@ export default class DronComponent implements IScript {
 
         function disassemblePart(part: any) {
             if (!part || !part.isAssembled) return;
-            const startPos = part.group.position.clone();
-            const endPos = part.benchPos;
-            const startTime = performance.now();
-            const duration = 300;
-
-            const obs = scene.onBeforeRenderObservable.add(() => {
-                const elapsed = performance.now() - startTime;
-                const t = Math.min(elapsed / duration, 1.0);
-                const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-                part.group.position = BABYLON.Vector3.Lerp(startPos, endPos, ease);
-
-                if (t >= 1.0) {
-                    part.group.position.copyFrom(endPos);
-                    part.isAssembled = false;
-                    scene.onBeforeRenderObservable.remove(obs);
-                    updateLabelsVisibility();
-                    updateHUD();
-                    updatePartsDrawer();
-                }
-            });
+            part.isAssembled = false;
+            returnPartToBench(part);
+            updateLabelsVisibility();
+            updateHUD();
+            updatePartsDrawer();
         }
 
         function resetWorkbench() {
             PARTS.forEach(p => {
-                p.group.position.copyFrom(p.benchPos);
                 p.isAssembled = false;
+                returnPartToBench(p);
             });
             hl.removeAllMeshes();
             updateLabelsVisibility();
             updateHUD();
             buildPartsDrawerCards();
             updatePartsDrawer();
+            showToastMessage("info", "↩ Dron desmontado: todas las piezas devueltas a la mesa.");
+        }
+
+        function shuffleBenchParts() {
+            const toolSlots: BABYLON.Vector3[] = [];
+            for (let c = 0; c < 4; c++) {
+                const sx = -1.02 - (c * 0.35);
+                for (let r = 0; r < 8; r++) {
+                    const sz = -0.58 + (r * 0.165);
+                    toolSlots.push(new BABYLON.Vector3(sx, 0.024, sz));
+                }
+            }
+            // Shuffle
+            const indices = toolSlots.map((_, i) => i);
+            for (let i = indices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+
+            ALL_WORKSHOP_PARTS.forEach((p: any, idx: number) => {
+                const slot = toolSlots[indices[idx % toolSlots.length]];
+                p.benchPos = slot.clone();
+                if (!p.isAssembled) {
+                    returnPartToBench(p);
+                }
+            });
+            showToastMessage("info", "🎲 Mesa de herramientas reordenada con piezas mixtas.");
         }
 
         function updateLabelsVisibility() {
@@ -3127,6 +3312,148 @@ export default class DronComponent implements IScript {
         }
 
         const openIsolatedInspection = openPartInspectionScreen;
+
+        // ================= MODAL DE INCOMPATIBILIDAD MECÁNICA =================
+        const incompatModal = new GUI.Rectangle("incompatModal");
+        incompatModal.width = "520px";
+        incompatModal.height = "240px";
+        incompatModal.cornerRadius = 10;
+        incompatModal.thickness = 2;
+        incompatModal.color = "#ef4444";
+        incompatModal.background = "rgba(24, 10, 16, 0.96)";
+        incompatModal.horizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_CENTER;
+        incompatModal.verticalAlignment = GUI.Control.VERTICAL_ALIGNMENT_CENTER;
+        incompatModal.isVisible = false;
+        incompatModal.isPointerBlocker = true;
+        ui.addControl(incompatModal);
+
+        const incompatHeader = new GUI.TextBlock();
+        incompatHeader.text = "⚠️ ERROR DE COMPATIBILIDAD DE INGENIERÍA";
+        incompatHeader.color = "#ef4444";
+        incompatHeader.fontSize = 12;
+        incompatHeader.fontStyle = "bold";
+        incompatHeader.top = "-88px";
+        incompatModal.addControl(incompatHeader);
+
+        const incompatMainMsg = new GUI.TextBlock();
+        incompatMainMsg.text = "no es posible colocar la pieza en su lugar";
+        incompatMainMsg.color = "#ffffff";
+        incompatMainMsg.fontSize = 17;
+        incompatMainMsg.fontStyle = "bold";
+        incompatMainMsg.top = "-55px";
+        incompatModal.addControl(incompatMainMsg);
+
+        const incompatDetails = new GUI.TextBlock();
+        incompatDetails.text = "";
+        incompatDetails.color = "#cbd5e1";
+        incompatDetails.fontSize = 11;
+        incompatDetails.textWrapping = true;
+        incompatDetails.width = "460px";
+        incompatDetails.height = "90px";
+        incompatDetails.top = "10px";
+        incompatDetails.textHorizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_LEFT;
+        incompatModal.addControl(incompatDetails);
+
+        const btnCloseIncompat = new GUI.Rectangle("btnCloseIncompat");
+        btnCloseIncompat.width = "180px";
+        btnCloseIncompat.height = "32px";
+        btnCloseIncompat.cornerRadius = 6;
+        btnCloseIncompat.background = "#dc2626";
+        btnCloseIncompat.color = "#ffffff";
+        btnCloseIncompat.thickness = 1;
+        btnCloseIncompat.top = "85px";
+        btnCloseIncompat.hoverCursor = "pointer";
+        const txtCloseIncompat = new GUI.TextBlock();
+        txtCloseIncompat.text = "Entendido / Devolver a Mesa";
+        txtCloseIncompat.color = "#ffffff";
+        txtCloseIncompat.fontSize = 11;
+        txtCloseIncompat.fontStyle = "bold";
+        btnCloseIncompat.addControl(txtCloseIncompat);
+        btnCloseIncompat.onPointerClickObservable.add(() => {
+            incompatModal.isVisible = false;
+        });
+        incompatModal.addControl(btnCloseIncompat);
+
+        let incompatDismissTimer: any = null;
+        showIncompatibilityError = (part: any) => {
+            const activeModel = frameModels.find(m => m.id === activePrototypeId);
+            const activeTitle = activeModel ? activeModel.title : activePrototypeId;
+            incompatModal.isVisible = true;
+            incompatDetails.text = `• Pieza seleccionada: ${part.name}\n• Diseñada para: ${part.droneName}\n• Chasis en montaje: ${activeTitle}\n\n❌ Causa de rechazo:\nLos anclajes mecánicos, geometría de encaje y especificaciones de alimentación de esta pieza no coinciden con el chasis actual. La pieza ha sido devuelta a la mesa de herramientas.`;
+            if (incompatDismissTimer) clearTimeout(incompatDismissTimer);
+            incompatDismissTimer = setTimeout(() => {
+                incompatModal.isVisible = false;
+            }, 5000);
+        };
+
+        // Banner flotante de notificación de éxito / información
+        const toastBanner = new GUI.Rectangle("toastBanner");
+        toastBanner.width = "480px";
+        toastBanner.height = "42px";
+        toastBanner.cornerRadius = 8;
+        toastBanner.thickness = 1.5;
+        toastBanner.color = "#10b981";
+        toastBanner.background = "rgba(6, 28, 18, 0.94)";
+        toastBanner.horizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_CENTER;
+        toastBanner.verticalAlignment = GUI.Control.VERTICAL_ALIGNMENT_TOP;
+        toastBanner.top = "52px";
+        toastBanner.isVisible = false;
+        ui.addControl(toastBanner);
+
+        const toastTxt = new GUI.TextBlock();
+        toastTxt.text = "";
+        toastTxt.color = "#34d399";
+        toastTxt.fontSize = 11.5;
+        toastTxt.fontStyle = "bold";
+        toastBanner.addControl(toastTxt);
+
+        let toastTimer: any = null;
+        showToastMessage = (type: "success" | "info" | "warn", msg: string) => {
+            toastBanner.color = (type === "success") ? "#10b981" : ((type === "warn") ? "#f59e0b" : "#38bdf8");
+            toastBanner.background = (type === "success") ? "rgba(6, 28, 18, 0.94)" : "rgba(15, 23, 42, 0.94)";
+            toastTxt.color = (type === "success") ? "#34d399" : ((type === "warn") ? "#fbbf24" : "#38bdf8");
+            toastTxt.text = msg;
+            toastBanner.isVisible = true;
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toastBanner.isVisible = false; }, 3400);
+        };
+
+        // Botones superiores de acceso rápido de cámara (Centrar Dron / Mesa Herramientas / Vista General)
+        const camViewRow = new GUI.StackPanel();
+        camViewRow.isVertical = false;
+        camViewRow.horizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_CENTER;
+        camViewRow.verticalAlignment = GUI.Control.VERTICAL_ALIGNMENT_TOP;
+        camViewRow.top = "12px";
+        camViewRow.height = "34px";
+        ui.addControl(camViewRow);
+
+        const makeCamViewBtn = (label: string, targetPos: BABYLON.Vector3, radius: number) => {
+            const b = new GUI.Rectangle();
+            b.width = "145px";
+            b.height = "28px";
+            b.cornerRadius = 6;
+            b.background = "rgba(10, 20, 38, 0.88)";
+            b.color = "rgba(0, 229, 255, 0.4)";
+            b.thickness = 1;
+            b.left = "4px";
+            b.hoverCursor = "pointer";
+            const bt = new GUI.TextBlock();
+            bt.text = label;
+            bt.color = "#38bdf8";
+            bt.fontSize = 10;
+            bt.fontStyle = "bold";
+            b.addControl(bt);
+            b.onPointerClickObservable.add(() => {
+                camera.setTarget(targetPos);
+                camera.radius = radius;
+            });
+            camViewRow.addControl(b);
+            return b;
+        };
+
+        makeCamViewBtn("🎯 Dron Central", new BABYLON.Vector3(0, 0.14, 0.02), 1.45);
+        makeCamViewBtn("🔧 Mesa Herramientas", new BABYLON.Vector3(-1.60, 0.14, 0.02), 1.55);
+        makeCamViewBtn("👁️ Vista Panorámica", new BABYLON.Vector3(-0.65, 0.14, 0.02), 2.35);
 
         // ================= MOTOR DE DETECCIÓN DE ERRORES DE VUELO =================
         const diagnosticModal = new GUI.Rectangle("diagnosticModal");
@@ -4106,30 +4433,19 @@ export default class DronComponent implements IScript {
             return { rect: btn, text: t };
         }
 
-        const btnToggleCatalog = makeBtn("📦 Catálogo Piezas", "#0284c7", "-350px", "130px");
-        const btnAssembleAll = makeBtn("⚡ Armar 100%", "#047857", "-210px", "115px");
-        const btnFlight = makeBtn("🚀 Probar Vuelo", "#15803d", "-85px", "115px");
-        const btnDiag = makeBtn("🧪 Diagnóstico", "#b45309", "40px", "115px");
-        const btnIsolate = makeBtn("🔍 Ficha Técnica", "#1d4ed8", "165px", "115px");
-        const btnReset = makeBtn("↩ Vaciar a Mesa", "#991b1b", "290px", "115px");
+        const btnToggleCatalog = makeBtn("📦 Catálogo Piezas", "#0284c7", "-330px", "135px");
+        // El botón 'Armar 100%' fue eliminado según la instrucción del usuario.
+        const btnFlight = makeBtn("🚀 Probar Vuelo", "#15803d", "-180px", "125px");
+        const btnDiag = makeBtn("🧪 Diagnóstico", "#b45309", "-35px", "125px");
+        const btnIsolate = makeBtn("🔍 Ficha Técnica", "#1d4ed8", "105px", "125px");
+        const btnReset = makeBtn("↩ Desarmar a Mesa", "#991b1b", "245px", "135px");
+        const btnShuffle = makeBtn("🎲 Mezclar Mesa", "#7c3aed", "385px", "125px");
 
         btnToggleCatalog.rect.onPointerClickObservable.add(() => {
             if (partsDrawer) {
                 partsDrawer.isVisible = !partsDrawer.isVisible;
                 if (partsDrawer.isVisible) updatePartsDrawer();
             }
-        });
-
-        btnAssembleAll.rect.onPointerClickObservable.add(() => {
-            PARTS.forEach(p => {
-                p.group.position.copyFrom(p.assembledPos);
-                p.group.rotation.set(0, 0, 0);
-                p.isAssembled = true;
-            });
-            updateLabelsVisibility();
-            updateHUD();
-            buildPartsDrawerCards();
-            updatePartsDrawer();
         });
 
         btnDiag.rect.onPointerClickObservable.add(runFlightDiagnostic);
@@ -4141,6 +4457,7 @@ export default class DronComponent implements IScript {
         });
 
         btnReset.rect.onPointerClickObservable.add(resetWorkbench);
+        btnShuffle.rect.onPointerClickObservable.add(shuffleBenchParts);
 
         function updateHUD() {
             const assembledCount = PARTS.filter(p => p.isAssembled).length;
@@ -4332,7 +4649,7 @@ export default class DronComponent implements IScript {
         // ================= SISTEMA DE ARRASTRE Y ENSAMBLAJE 3D (DRAG & DROP EN MESA) =================
         let candidatePart: any = null;
         let isDragging = false;
-        let dragPointerStart = { x: 0, y: 0 };
+        let dragPointerStart = { x: scene.pointerX, y: scene.pointerY };
         let dragOffset = new BABYLON.Vector3(0, 0, 0);
         const dragPlane = BABYLON.Plane.FromPositionAndNormal(new BABYLON.Vector3(0, 0.025, 0), BABYLON.Vector3.Up());
 
@@ -4340,13 +4657,12 @@ export default class DronComponent implements IScript {
             if (isIsolatedInspection || isFlightMode) return;
             if (evt.button === 0 && pick.hit && pick.pickedMesh) {
                 const m = pick.pickedMesh;
-                for (let i = 0; i < PARTS.length; i++) {
-                    const part = PARTS[i];
+                // Buscar entre TODAS las 32 piezas de la mesa de herramientas
+                for (let i = 0; i < ALL_WORKSHOP_PARTS.length; i++) {
+                    const part = ALL_WORKSHOP_PARTS[i];
                     if (part.group === m || part.group.getChildren().includes(m) || m.isDescendantOf(part.group)) {
                         candidatePart = part;
                         dragPointerStart = { x: scene.pointerX, y: scene.pointerY };
-                        // NOTA CLAVE: La cámara permanece 100% activa aquí para que el giro orbital sea inmediato
-                        // y fluido sin tirones al hacer clic y arrastrar para mirar alrededor del dron.
                         break;
                     }
                 }
@@ -4356,12 +4672,12 @@ export default class DronComponent implements IScript {
         scene.onPointerMove = function (evt, pick) {
             if (isIsolatedInspection || isFlightMode) return;
 
-            // Arrastre intencional: solo se activa si la pieza está en la mesa (desarmada) y el ratón se movió > 12px
-            if (candidatePart && !candidatePart.isAssembled && !isDragging) {
+            // Iniciar arrastre si el ratón se movió > 10px
+            if (candidatePart && !isDragging) {
                 const moveDist = Math.hypot(scene.pointerX - dragPointerStart.x, scene.pointerY - dragPointerStart.y);
-                if (moveDist > 12) {
+                if (moveDist > 10) {
                     isDragging = true;
-                    camera.detachControl(); // Desacoplar solo cuando el usuario realmente arrastra la pieza
+                    camera.detachControl();
 
                     const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, BABYLON.Matrix.Identity(), camera);
                     const dist = ray.intersectsPlane(dragPlane);
@@ -4381,10 +4697,10 @@ export default class DronComponent implements IScript {
                     const hit = ray.origin.add(ray.direction.scale(dist));
                     const targetPos = hit.add(dragOffset);
 
-                    // Delimitar dentro de la mesa
-                    targetPos.x = BABYLON.Scalar.Clamp(targetPos.x, -0.65, 0.65);
-                    targetPos.z = BABYLON.Scalar.Clamp(targetPos.z, -0.45, 0.45);
-                    targetPos.y = 0.045;
+                    // Delimitar dentro del taller completo (Mesa Central + Mesa de Herramientas lateral)
+                    targetPos.x = BABYLON.Scalar.Clamp(targetPos.x, -2.40, 0.75);
+                    targetPos.z = BABYLON.Scalar.Clamp(targetPos.z, -0.80, 0.80);
+                    targetPos.y = 0.058; // altura suspendida durante el transporte
 
                     candidatePart.group.position.copyFrom(targetPos);
 
@@ -4392,12 +4708,22 @@ export default class DronComponent implements IScript {
                     snapDisc.isVisible = true;
 
                     const distToSnap = Math.hypot(targetPos.x, targetPos.z - 0.02);
-                    if (distToSnap < 0.22) {
-                        snapRingMat.emissiveColor.set(0.1, 1.0, 0.4);
-                        snapDiscMat.emissiveColor.set(0.1, 1.0, 0.4);
-                        snapDiscMat.alpha = 0.55;
-                        hl.removeAllMeshes();
-                        candidatePart.group.getChildMeshes().forEach((cm: any) => hl.addMesh(cm, BABYLON.Color3.FromHexString("#10b981")));
+                    if (distToSnap < 0.28) {
+                        if (candidatePart.droneId === activePrototypeId) {
+                            // Compatible: anillo y disco verde brillante
+                            snapRingMat.emissiveColor.set(0.1, 1.0, 0.4);
+                            snapDiscMat.emissiveColor.set(0.1, 1.0, 0.4);
+                            snapDiscMat.alpha = 0.60;
+                            hl.removeAllMeshes();
+                            candidatePart.group.getChildMeshes().forEach((cm: any) => hl.addMesh(cm, BABYLON.Color3.FromHexString("#10b981")));
+                        } else {
+                            // Incompatible: anillo y disco rojo de alerta
+                            snapRingMat.emissiveColor.set(1.0, 0.15, 0.15);
+                            snapDiscMat.emissiveColor.set(1.0, 0.15, 0.15);
+                            snapDiscMat.alpha = 0.60;
+                            hl.removeAllMeshes();
+                            candidatePart.group.getChildMeshes().forEach((cm: any) => hl.addMesh(cm, BABYLON.Color3.FromHexString("#ef4444")));
+                        }
                     } else {
                         snapRingMat.emissiveColor.set(0.0, 0.85, 1.0);
                         snapDiscMat.emissiveColor.set(0.0, 0.6, 1.0);
@@ -4409,15 +4735,16 @@ export default class DronComponent implements IScript {
                 return;
             }
 
-            // Resaltado Hover cuando el ratón pasa por encima de una pieza
+            // Resaltado Hover sobre cualquier pieza
             if (pick.hit && pick.pickedMesh) {
                 const m = pick.pickedMesh;
                 let found = false;
-                for (let i = 0; i < PARTS.length; i++) {
-                    const part = PARTS[i];
+                for (let i = 0; i < ALL_WORKSHOP_PARTS.length; i++) {
+                    const part = ALL_WORKSHOP_PARTS[i];
                     if (part.group === m || part.group.getChildren().includes(m) || m.isDescendantOf(part.group)) {
                         hl.removeAllMeshes();
-                        part.group.getChildMeshes().forEach((cm: any) => hl.addMesh(cm, BABYLON.Color3.FromHexString("#00e5ff")));
+                        const col = (part.droneId === activePrototypeId) ? "#00e5ff" : "#f59e0b";
+                        part.group.getChildMeshes().forEach((cm: any) => hl.addMesh(cm, BABYLON.Color3.FromHexString(col)));
                         found = true;
                         break;
                     }
@@ -4444,19 +4771,37 @@ export default class DronComponent implements IScript {
 
                 if (isDragging) {
                     const distToSnap = Math.hypot(candidatePart.group.position.x, candidatePart.group.position.z - 0.02);
-                    if (distToSnap < 0.22) {
-                        snapPartToAssembled(candidatePart);
-                        showWorkbenchDossier(candidatePart);
+                    if (distToSnap < 0.28) {
+                        // Soltado sobre el área de ensamble central
+                        if (candidatePart.droneId === activePrototypeId) {
+                            // COMPATIBLE: Encaja en el chasis
+                            snapPartToAssembled(candidatePart);
+                            showWorkbenchDossier(candidatePart);
+                            showToastMessage("success", `✓ ¡Pieza montada! ${candidatePart.shortTag} acoplada con éxito.`);
+                        } else {
+                            // INCOMPATIBLE: Falla con el mensaje explícito solicitado
+                            showIncompatibilityError(candidatePart);
+                            returnPartToBench(candidatePart);
+                        }
                     } else {
-                        candidatePart.isAssembled = false;
-                        candidatePart.group.position.y = candidatePart.benchPos.y;
-                        updateLabelsVisibility();
-                        updateHUD();
-                        updatePartsDrawer();
-                        showWorkbenchDossier(candidatePart);
+                        // Soltado fuera de la zona de ensamble
+                        if (candidatePart.isAssembled) {
+                            // Estaba montada y el usuario la arrastró hacia afuera: Desarmar
+                            candidatePart.isAssembled = false;
+                            returnPartToBench(candidatePart);
+                            updateLabelsVisibility();
+                            updateHUD();
+                            updatePartsDrawer();
+                            showWorkbenchDossier(candidatePart);
+                            showToastMessage("info", `↩ ${candidatePart.shortTag} desmontada y devuelta a la mesa.`);
+                        } else {
+                            // Soltada en la mesa de herramientas
+                            candidatePart.group.position.y = candidatePart.benchPos.y;
+                            showWorkbenchDossier(candidatePart);
+                        }
                     }
                 } else {
-                    // Clic limpio sin arrastrar: abre la ficha técnica del componente
+                    // Clic sin arrastrar: abre la ficha técnica del componente
                     const clickDist = Math.hypot(scene.pointerX - dragPointerStart.x, scene.pointerY - dragPointerStart.y);
                     if (clickDist < 8) {
                         showWorkbenchDossier(candidatePart);
