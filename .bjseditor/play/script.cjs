@@ -34,13 +34,6 @@ __export(scripts_exports, {
   _applyScriptsForObject: () => _applyScriptsForObject,
   _preloadScriptsAssets: () => _preloadScriptsAssets,
   _removeRegisteredScriptInstance: () => _removeRegisteredScriptInstance,
-  getDefaultRenderingPipeline: () => getDefaultRenderingPipeline,
-  getMotionBlurPostProcess: () => getMotionBlurPostProcess,
-  getSSAO2RenderingPipeline: () => getSSAO2RenderingPipeline,
-  getSSRRenderingPipeline: () => getSSRRenderingPipeline,
-  getTAARenderingPipeline: () => getTAARenderingPipeline,
-  getVLSPostProcess: () => getVLSPostProcess,
-  getVolumetricLightingRenderingPipeline: () => getVolumetricLightingRenderingPipeline,
   loadScene: () => loadScene,
   scriptAssetsCache: () => scriptAssetsCache,
   scriptsDictionary: () => scriptsDictionary,
@@ -350,10 +343,6 @@ var import_babylonjs4 = require("babylonjs");
 var import_babylonjs5 = require("babylonjs");
 var vlsPostProcess = null;
 var vlsPostProcessCameraConfigurations = /* @__PURE__ */ new Map();
-function getVLSPostProcess() {
-  return vlsPostProcess;
-}
-__name(getVLSPostProcess, "getVLSPostProcess");
 function disposeVLSPostProcess(scene) {
   if (vlsPostProcess && scene.activeCamera) {
     vlsPostProcess.dispose(scene.activeCamera);
@@ -393,10 +382,6 @@ __name(parseVLSPostProcess, "parseVLSPostProcess");
 var import_babylonjs6 = require("babylonjs");
 var ssrRenderingPipeline = null;
 var ssrRenderingPipelineCameraConfigurations = /* @__PURE__ */ new Map();
-function getSSRRenderingPipeline() {
-  return ssrRenderingPipeline;
-}
-__name(getSSRRenderingPipeline, "getSSRRenderingPipeline");
 function disposeSSRRenderingPipeline() {
   if (ssrRenderingPipeline) {
     ssrRenderingPipeline.dispose();
@@ -441,10 +426,6 @@ __name(parseSSRRenderingPipeline, "parseSSRRenderingPipeline");
 var import_babylonjs7 = require("babylonjs");
 var taaRenderingPipeline = null;
 var taaRenderingPipelineCameraConfigurations = /* @__PURE__ */ new Map();
-function getTAARenderingPipeline() {
-  return taaRenderingPipeline;
-}
-__name(getTAARenderingPipeline, "getTAARenderingPipeline");
 function disposeTAARenderingPipeline() {
   if (taaRenderingPipeline) {
     taaRenderingPipeline.dispose();
@@ -473,10 +454,6 @@ __name(parseTAARenderingPipeline, "parseTAARenderingPipeline");
 var import_babylonjs8 = require("babylonjs");
 var ssaoRenderingPipeline = null;
 var ssaoRenderingPipelineCameraConfigurations = /* @__PURE__ */ new Map();
-function getSSAO2RenderingPipeline() {
-  return ssaoRenderingPipeline;
-}
-__name(getSSAO2RenderingPipeline, "getSSAO2RenderingPipeline");
 function disposeSSAO2RenderingPipeline() {
   if (ssaoRenderingPipeline) {
     ssaoRenderingPipeline.dispose();
@@ -512,10 +489,6 @@ __name(parseSSAO2RenderingPipeline, "parseSSAO2RenderingPipeline");
 var import_babylonjs9 = require("babylonjs");
 var motionBlurPostProcess = null;
 var motionBlurPostProcessCameraConfigurations = /* @__PURE__ */ new Map();
-function getMotionBlurPostProcess() {
-  return motionBlurPostProcess;
-}
-__name(getMotionBlurPostProcess, "getMotionBlurPostProcess");
 function disposeMotionBlurPostProcess() {
   if (motionBlurPostProcess) {
     motionBlurPostProcess.dispose();
@@ -549,10 +522,6 @@ var import_babylonjs13 = require("babylonjs");
 var import_babylonjs14 = require("babylonjs");
 var defaultRenderingPipeline = null;
 var defaultPipelineCameraConfigurations = /* @__PURE__ */ new Map();
-function getDefaultRenderingPipeline() {
-  return defaultRenderingPipeline;
-}
-__name(getDefaultRenderingPipeline, "getDefaultRenderingPipeline");
 function disposeDefaultRenderingPipeline() {
   if (defaultRenderingPipeline) {
     defaultRenderingPipeline.dispose();
@@ -4608,8 +4577,8 @@ var VolumetricLightingRenderingPipeline = class _VolumetricLightingRenderingPipe
    * since the pipeline chose its own: created by another effect, or disabled by the one that created it.
    */
   _hasDepthRendererOfCameraChanged() {
-    const registered11 = this._scene._depthRenderer?.[this._camera.uniqueId];
-    return this._ownsDepthRenderer ? !!registered11 : registered11 !== this._depthRenderer;
+    const registered10 = this._scene._depthRenderer?.[this._camera.uniqueId];
+    return this._ownsDepthRenderer ? !!registered10 : registered10 !== this._depthRenderer;
   }
   /**
    * Adds the depth map the pipeline owns to the render targets of the camera, or removes it. The scene collects
@@ -5362,13 +5331,6 @@ function setVolumetricLightingRenderingPipelineConfiguration(config) {
   configuration = config;
 }
 __name(setVolumetricLightingRenderingPipelineConfiguration, "setVolumetricLightingRenderingPipelineConfiguration");
-function getVolumetricLightingRenderingPipeline() {
-  if (volumetricLightingRenderingPipeline?.isDisposed) {
-    volumetricLightingRenderingPipeline = null;
-  }
-  return volumetricLightingRenderingPipeline;
-}
-__name(getVolumetricLightingRenderingPipeline, "getVolumetricLightingRenderingPipeline");
 function disposeVolumetricLightingRenderingPipeline() {
   if (volumetricLightingRenderingPipeline) {
     volumetricLightingRenderingPipeline.dispose();
@@ -6235,13 +6197,6 @@ __name(preloadCommonScriptAsset, "preloadCommonScriptAsset");
 // ../../../../OneDrive/Documentos/Midron/node_modules/babylonjs-editor-tools/build/src/loading/script/preload.js
 var scriptAssetsCache = /* @__PURE__ */ new Map();
 var scriptAssetsParsers = /* @__PURE__ */ new Map();
-function registerScriptAssetParser(extension, parser) {
-  if (scriptAssetsParsers.has(extension)) {
-    console.warn(`A parser for the extension '${extension}' was already registered. It will be overwritten.`);
-  }
-  scriptAssetsParsers.set(extension, parser);
-}
-__name(registerScriptAssetParser, "registerScriptAssetParser");
 async function _preloadScriptsAssets(rootUrl, scene, scriptsMap2) {
   const nodes = [scene, ...scene.transformNodes, ...scene.meshes, ...scene.lights, ...scene.cameras];
   let sceneAssetsCache = scriptAssetsCache.get(scene);
@@ -7279,113 +7234,6 @@ var supportedImageExtensions = ["jpg", "jpeg", "png", "bmp", "webp"];
 var supportedBinaryExtensions = ["bin", "ktx", "ktx2", ...supportedGeometryExtensions, ...supportedSoundExtensions];
 var allSupportedExtensions = [...supportedJsonExtensions, ...supportedImageExtensions, ...supportedBinaryExtensions];
 
-// ../../../../OneDrive/Documentos/Midron/node_modules/babylonjs-editor-tools/build/src/loading/gaussian-splatting.js
-var import_babylonjs96 = require("babylonjs");
-var import_babylonjs97 = require("babylonjs");
-var import_babylonjs98 = require("babylonjs");
-var import_babylonjs99 = require("babylonjs");
-var registered10 = false;
-function registerGaussianSplattingParser() {
-  if (registered10) {
-    return;
-  }
-  registered10 = true;
-  let compountMesh = null;
-  (0, import_babylonjs96.AddParser)("GaussianSplattingMeshEditorPlugin", (parsedData, scene, container, rootUrl) => {
-    const maxGaussianSplattingPartCount = (0, import_babylonjs99.GetGaussianSplattingMaxPartCount)(scene.getEngine());
-    parsedData.meshes?.forEach((mesh) => {
-      if (mesh.type !== "GaussianSplattingMesh" || !mesh.splatDataPath) {
-        return;
-      }
-      const instantiatedMesh = container.meshes.find((m) => m.id === mesh.id);
-      if (!instantiatedMesh) {
-        return;
-      }
-      instantiatedMesh.dispose(true);
-      const splatDataUrl = rootUrl + mesh.splatDataPath;
-      const shDataUrls = mesh.shDataPaths?.map((shData) => rootUrl + shData);
-      scene.addPendingData(splatDataUrl);
-      shDataUrls?.forEach((shDataUrl) => {
-        scene.addPendingData(shDataUrl);
-      });
-      const promises = [loadFile(splatDataUrl, "arraybuffer")];
-      shDataUrls?.forEach((shDataUrl) => {
-        promises.push(loadFile(shDataUrl, "arraybuffer"));
-      });
-      Promise.all(promises).then(([splatData, ...shDataArray]) => {
-        mesh.splatsData = splatData;
-        mesh.shData = shDataArray?.map((buffer) => new Uint8Array(buffer));
-        const parsedMesh = import_babylonjs97.GaussianSplattingMesh.Parse(mesh, scene);
-        parsedMesh.id = mesh.id;
-        parsedMesh.uniqueId = mesh.uniqueId;
-        scene.removeMesh(parsedMesh);
-        mesh.proxies.forEach((proxy) => {
-          compountMesh ??= new import_babylonjs98.GaussianSplattingCompoundMesh("GaussianSplattingCompoundMesh", void 0, scene);
-          if (compountMesh.partCount >= maxGaussianSplattingPartCount) {
-            return;
-          }
-          const proxyMesh = compountMesh.addPart(parsedMesh, false);
-          proxyMesh.name = proxy.name;
-          proxyMesh.id = proxy.id;
-          proxyMesh.uniqueId = proxy.uniqueId;
-          proxyMesh.metadata = proxy.metadata ?? {};
-          proxyMesh.metadata._waitingParentId = proxy.metadata?.parentId;
-          proxyMesh.setEnabled(proxy.isEnabled ?? true);
-          if (proxy.position) {
-            proxyMesh.position.copyFromFloats(proxy.position[0], proxy.position[1], proxy.position[2]);
-          }
-          if (proxy.rotation) {
-            proxyMesh.rotation.copyFromFloats(proxy.rotation[0], proxy.rotation[1], proxy.rotation[2]);
-          }
-          if (proxy.rotationQuaternion) {
-            proxyMesh.rotationQuaternion?.copyFromFloats(proxy.rotationQuaternion[0], proxy.rotationQuaternion[1], proxy.rotationQuaternion[2], proxy.rotationQuaternion[3]);
-          }
-          if (proxy.scaling) {
-            proxyMesh.scaling.copyFromFloats(proxy.scaling[0], proxy.scaling[1], proxy.scaling[2]);
-          }
-          if (proxy.parentId) {
-            const parent = container.getNodes().find((n) => n.id === proxy.parentId);
-            if (parent) {
-              proxyMesh.parent = parent;
-            } else {
-              proxyMesh._waitingParentId = proxy.parentId;
-            }
-          }
-        });
-        scene.removePendingData(splatDataUrl);
-        shDataUrls?.forEach((shDataUrl) => {
-          scene.removePendingData(shDataUrl);
-        });
-      });
-    });
-  });
-}
-__name(registerGaussianSplattingParser, "registerGaussianSplattingParser");
-registerGaussianSplattingParser();
-
-// ../../../../OneDrive/Documentos/Midron/node_modules/babylonjs-editor-tools/build/src/loading/script/preload/plugins/gui.js
-var import_babylonjs_gui2 = require("babylonjs-gui");
-async function preloadFullScreenScriptAsset(parameters) {
-  const data = await loadJsonFile(`${parameters.rootUrl}${parameters.key}`);
-  let gui = null;
-  try {
-    switch (data.guiType) {
-      case "fullscreen":
-        gui = import_babylonjs_gui2.AdvancedDynamicTexture.CreateFullscreenUI(data.name, true, parameters.scene);
-        gui.parseSerializedObject(data.content, false, (url) => `${parameters.rootUrl}${url}`);
-        break;
-      default:
-        throw new Error(`Unknown GUI type: ${data.guiType}`);
-    }
-  } catch (e) {
-    console.error(`Failed to load GUI asset '${parameters.key}'. Make sure you imported all @babylonjs/gui modules required by this GUI asset.`);
-    console.error(e);
-  }
-  return gui;
-}
-__name(preloadFullScreenScriptAsset, "preloadFullScreenScriptAsset");
-registerScriptAssetParser("gui", preloadFullScreenScriptAsset);
-
 // ../../../../OneDrive/Documentos/Midron/src/scripts/Dron.ts
 var Dron_exports = {};
 __export(Dron_exports, {
@@ -7576,6 +7424,35 @@ var DronComponent = class {
     propCcwMat.metallic = 0.5;
     propCcwMat.roughness = 0.3;
     propCcwMat.albedoColor = new BABYLON.Color3(0.05, 0.65, 0.98);
+    const propPolyMat = new BABYLON.PBRMaterial("propPolyMat", scene);
+    propPolyMat.metallic = 0.08;
+    propPolyMat.roughness = 0.12;
+    propPolyMat.albedoColor = new BABYLON.Color3(0.07, 0.08, 0.1);
+    if (propPolyMat.clearCoat) {
+      propPolyMat.clearCoat.isEnabled = true;
+      propPolyMat.clearCoat.intensity = 0.95;
+      propPolyMat.clearCoat.roughness = 0.04;
+    }
+    const propSilverTipMat = new BABYLON.PBRMaterial("propSilverTipMat", scene);
+    propSilverTipMat.metallic = 0.98;
+    propSilverTipMat.roughness = 0.1;
+    propSilverTipMat.albedoColor = new BABYLON.Color3(0.92, 0.94, 0.97);
+    const wireMatRed = new BABYLON.PBRMaterial("wireMatRed", scene);
+    wireMatRed.metallic = 0.05;
+    wireMatRed.roughness = 0.55;
+    wireMatRed.albedoColor = new BABYLON.Color3(0.85, 0.1, 0.12);
+    const wireMatBlack = new BABYLON.PBRMaterial("wireMatBlack", scene);
+    wireMatBlack.metallic = 0.05;
+    wireMatBlack.roughness = 0.55;
+    wireMatBlack.albedoColor = new BABYLON.Color3(0.1, 0.11, 0.12);
+    const wireMatBlue = new BABYLON.PBRMaterial("wireMatBlue", scene);
+    wireMatBlue.metallic = 0.05;
+    wireMatBlue.roughness = 0.55;
+    wireMatBlue.albedoColor = new BABYLON.Color3(0.08, 0.35, 0.85);
+    const cncAnodizedBlackMat = new BABYLON.PBRMaterial("cncAnodizedBlackMat", scene);
+    cncAnodizedBlackMat.metallic = 0.88;
+    cncAnodizedBlackMat.roughness = 0.22;
+    cncAnodizedBlackMat.albedoColor = new BABYLON.Color3(0.14, 0.15, 0.18);
     const ledGreenMat = new BABYLON.StandardMaterial("ledGreenMat", scene);
     ledGreenMat.emissiveColor = new BABYLON.Color3(0, 1, 0.25);
     ledGreenMat.diffuseColor = new BABYLON.Color3(0, 0.8, 0.2);
@@ -7834,6 +7711,8 @@ var DronComponent = class {
     let bottomBar = null;
     let partsDrawer = null;
     let workbenchDossier = null;
+    let buildPartsDrawerCards = /* @__PURE__ */ __name(() => {
+    }, "buildPartsDrawerCards");
     let updatePartsDrawer = /* @__PURE__ */ __name(() => {
     }, "updatePartsDrawer");
     let showWorkbenchDossier = /* @__PURE__ */ __name((p) => {
@@ -7956,34 +7835,130 @@ var DronComponent = class {
         const aNode = new BABYLON.TransformNode("armNode_" + b, scene);
         aNode.parent = armGroup;
         if (isRacer) {
-          const armStrut = BABYLON.MeshBuilder.CreateBox("armStrut_" + b, { width: 0.14, height: 0.01, depth: 0.024 }, scene);
+          const armStrut = BABYLON.MeshBuilder.CreateBox("armStrut_" + b, { width: 0.14, height: 9e-3, depth: 0.022 }, scene);
           armStrut.position.x = 0.085;
           armStrut.material = carbonMat;
           armStrut.parent = aNode;
+          const strutBevel = BABYLON.MeshBuilder.CreateBox("strutBevel_" + b, { width: 0.13, height: 3e-3, depth: 0.024 }, scene);
+          strutBevel.position.x = 0.085;
+          strutBevel.material = carbonMat;
+          strutBevel.parent = aNode;
           for (let ld = 0; ld < 6; ld++) {
             const dot = BABYLON.MeshBuilder.CreateSphere("ledDot_" + b + "_" + ld, { diameter: 5e-3 }, scene);
-            dot.position.set(0.038 + ld * 0.018, 6e-3, 0);
+            dot.position.set(0.038 + ld * 0.018, 5e-3, 0);
             dot.material = ledDotMat;
             dot.parent = aNode;
           }
-          const motorPlate = BABYLON.MeshBuilder.CreateCylinder("mPlate_" + b, { diameter: 0.036, height: 5e-3 }, scene);
+          const motorPlate = BABYLON.MeshBuilder.CreateCylinder("mPlate_" + b, { diameter: 0.036, height: 4e-3, tessellation: 24 }, scene);
           motorPlate.position.set(armRadius, 2e-3, 0);
           motorPlate.material = carbonMat;
           motorPlate.parent = aNode;
+          const mPlateHole = BABYLON.MeshBuilder.CreateCylinder("mHole_" + b, { diameter: 9e-3, height: 5e-3, tessellation: 16 }, scene);
+          mPlateHole.position.set(armRadius, 2e-3, 0);
+          mPlateHole.material = polymerMat;
+          mPlateHole.parent = aNode;
         } else {
-          const tube = BABYLON.MeshBuilder.CreateCylinder("armTube_" + b, { height: isHexa ? 0.28 : 0.22, diameter: 0.02, tessellation: 20 }, scene);
+          const armLength = isHexa ? 0.28 : 0.22;
+          const armDiam = 0.02;
+          const tube = BABYLON.MeshBuilder.CreateCylinder("armTube_" + b, {
+            height: armLength,
+            diameter: armDiam,
+            tessellation: 28
+          }, scene);
           tube.rotation.z = Math.PI / 2;
-          tube.position.x = isHexa ? 0.14 : 0.11;
+          tube.position.x = armLength / 2;
           tube.material = carbonMat;
           tube.parent = aNode;
-          const mount = BABYLON.MeshBuilder.CreateCylinder("mount_" + b, { diameter: 0.055, height: 8e-3, tessellation: 20 }, scene);
-          mount.position.set(isHexa ? 0.28 : 0.22, 5e-3, 0);
-          mount.material = redCncMat;
-          mount.parent = aNode;
-          const esc = BABYLON.MeshBuilder.CreateBox("esc_" + b, { width: 0.055, height: 0.012, depth: 0.026 }, scene);
-          esc.position.set(0.12, -0.014, 0);
-          esc.material = steelMat;
-          esc.parent = aNode;
+          const rootClamp = BABYLON.MeshBuilder.CreateBox("rootClamp_" + b, { width: 0.024, height: 0.024, depth: 0.026 }, scene);
+          rootClamp.position.set(0.02, 0, 0);
+          rootClamp.material = cncAnodizedBlackMat;
+          rootClamp.parent = aNode;
+          [-8e-3, 8e-3].forEach((rz, rzi) => {
+            const bolt = BABYLON.MeshBuilder.CreateCylinder(`rBolt_${b}_${rzi}`, { diameter: 35e-4, height: 0.026, tessellation: 12 }, scene);
+            bolt.position.set(0.02, 0, rz);
+            bolt.material = steelMat;
+            bolt.parent = aNode;
+          });
+          const mountX = armLength;
+          const mountNode = new BABYLON.TransformNode("mountNode_" + b, scene);
+          mountNode.position.set(mountX, 0, 0);
+          mountNode.parent = aNode;
+          const clampTop = BABYLON.MeshBuilder.CreateBox("clampTop_" + b, { width: 0.038, height: 0.012, depth: 0.028 }, scene);
+          clampTop.position.set(-0.01, 8e-3, 0);
+          clampTop.material = redCncMat;
+          clampTop.parent = mountNode;
+          const clampBottom = BABYLON.MeshBuilder.CreateBox("clampBottom_" + b, { width: 0.038, height: 0.012, depth: 0.028 }, scene);
+          clampBottom.position.set(-0.01, -8e-3, 0);
+          clampBottom.material = redCncMat;
+          clampBottom.parent = mountNode;
+          [-0.018, -2e-3].forEach((bx, bi) => {
+            [-0.01, 0.01].forEach((bz, bzi) => {
+              const bolt = BABYLON.MeshBuilder.CreateCylinder(`mClampBolt_${b}_${bi}_${bzi}`, { diameter: 32e-4, height: 0.026, tessellation: 12 }, scene);
+              bolt.position.set(bx, 0, bz);
+              bolt.material = steelMat;
+              bolt.parent = mountNode;
+            });
+          });
+          const bedPlate = BABYLON.MeshBuilder.CreateCylinder("bedPlate_" + b, { diameter: 0.054, height: 4e-3, tessellation: 8 }, scene);
+          bedPlate.position.set(6e-3, 0.014, 0);
+          bedPlate.material = redCncMat;
+          bedPlate.parent = mountNode;
+          const centerHole = BABYLON.MeshBuilder.CreateCylinder("centerHole_" + b, { diameter: 0.012, height: 5e-3, tessellation: 16 }, scene);
+          centerHole.position.set(6e-3, 0.014, 0);
+          centerHole.material = polymerMat;
+          centerHole.parent = mountNode;
+          [0, Math.PI / 2, Math.PI, Math.PI * 1.5].forEach((slotAng, si) => {
+            const slotDist = 0.016;
+            const bolt = BABYLON.MeshBuilder.CreateCylinder(`slotBolt_${b}_${si}`, { diameter: 32e-4, height: 6e-3, tessellation: 12 }, scene);
+            bolt.position.set(6e-3 + Math.cos(slotAng) * slotDist, 0.015, Math.sin(slotAng) * slotDist);
+            bolt.material = steelMat;
+            bolt.parent = mountNode;
+          });
+          const ledPod = BABYLON.MeshBuilder.CreateBox("ledPod_" + b, { width: 0.028, height: 8e-3, depth: 0.016 }, scene);
+          ledPod.position.set(6e-3, -0.015, 0);
+          ledPod.material = redCncMat;
+          ledPod.parent = mountNode;
+          const ledLens = BABYLON.MeshBuilder.CreateSphere("ledLens_" + b, { diameter: 8e-3 }, scene);
+          ledLens.position.set(6e-3, -0.019, 0);
+          ledLens.material = b % 2 === 0 ? ledGreenMat : ledRedMat;
+          ledLens.parent = mountNode;
+          const escNode = new BABYLON.TransformNode("escNode_" + b, scene);
+          escNode.position.set(armLength * 0.45, -0.012, 0);
+          escNode.parent = aNode;
+          const escPcb = BABYLON.MeshBuilder.CreateBox("escPcb_" + b, { width: 0.052, height: 3e-3, depth: 0.024 }, scene);
+          escPcb.position.y = -2e-3;
+          escPcb.material = polymerMat;
+          escPcb.parent = escNode;
+          const heatSinkBase = BABYLON.MeshBuilder.CreateBox("hsBase_" + b, { width: 0.046, height: 4e-3, depth: 0.022 }, scene);
+          heatSinkBase.position.y = -5e-3;
+          heatSinkBase.material = cncAnodizedBlackMat;
+          heatSinkBase.parent = escNode;
+          [-8e-3, -3e-3, 3e-3, 8e-3].forEach((fz, fi) => {
+            const fin = BABYLON.MeshBuilder.CreateBox(`hsFin_${b}_${fi}`, { width: 0.044, height: 4e-3, depth: 16e-4 }, scene);
+            fin.position.set(0, -8e-3, fz);
+            fin.material = cncAnodizedBlackMat;
+            fin.parent = escNode;
+          });
+          const escCap = BABYLON.MeshBuilder.CreateCylinder("escCap_" + b, { diameter: 8e-3, height: 0.014, tessellation: 16 }, scene);
+          escCap.rotation.z = Math.PI / 2;
+          escCap.position.set(-0.028, -4e-3, 0);
+          escCap.material = steelMat;
+          escCap.parent = escNode;
+          [-6e-3, 0, 6e-3].forEach((wz, wi) => {
+            const wireMat = wi === 0 ? wireMatRed : wi === 1 ? wireMatBlack : wireMatBlue;
+            const wireCurve = BABYLON.MeshBuilder.CreateCylinder(`wire_${b}_${wi}`, { diameter: 22e-4, height: 0.018, tessellation: 10 }, scene);
+            wireCurve.rotation.z = Math.PI / 3;
+            wireCurve.position.set(0.028, 2e-3, wz);
+            wireCurve.material = wireMat;
+            wireCurve.parent = escNode;
+          });
+          [-0.016, 0.016].forEach((tx, ti) => {
+            const tie = BABYLON.MeshBuilder.CreateTorus(`tie_${b}_${ti}`, { diameter: 0.025, thickness: 18e-4, tessellation: 20 }, scene);
+            tie.rotation.z = Math.PI / 2;
+            tie.position.set(tx, 2e-3, 0);
+            tie.material = polymerMat;
+            tie.parent = escNode;
+          });
         }
         aNode.rotation.y = ang;
       }
@@ -8000,7 +7975,7 @@ var DronComponent = class {
         group: armGroup,
         benchPos: new BABYLON.Vector3(0.95, 0.025, -0.32),
         assembledPos: new BABYLON.Vector3(0, 0, 0),
-        inspectPos: new BABYLON.Vector3(0.15, 0.25, -0.2),
+        inspectPos: new BABYLON.Vector3(0, 0.025, 0.02),
         isAssembled: false
       });
       const motorGroup = new BABYLON.TransformNode("motorGroup", scene);
@@ -8251,6 +8226,82 @@ var DronComponent = class {
       });
       const propGroup = new BABYLON.TransformNode("propGroup", scene);
       propGroup.parent = droneRoot;
+      function createAerodynamicBladeMesh(bladeName, bladeRadius, isCw, isTripala, bladeMat, parent, bladeAngle, hasSilverTip = false) {
+        const bRoot = new BABYLON.TransformNode(bladeName + "_root", scene);
+        bRoot.parent = parent;
+        bRoot.rotation.y = bladeAngle;
+        const numSec = 8;
+        const numPts = 14;
+        const rHub = isTripala ? 0.01 : 0.013;
+        const span = bladeRadius - rHub;
+        const pathArray = [];
+        for (let k = 0; k < numPts; k++) {
+          pathArray.push([]);
+        }
+        for (let i = 0; i < numSec; i++) {
+          const u = i / (numSec - 1);
+          const r = rHub + u * span;
+          const chord = isTripala ? 9e-3 + 0.01 * Math.sin(u * Math.PI) - 3e-3 * (u * u) : 0.011 + 0.013 * Math.sin(u * Math.PI) - 4e-3 * (u * u);
+          const thick = (isTripala ? 35e-4 : 4e-3) * (1 - 0.76 * u);
+          const twistRad = (28 - 15 * u) * Math.PI / 180 * (isCw ? -1 : 1);
+          const sweep = -6e-3 * (u * u) * (isCw ? 1 : -1);
+          const dihedral = 2e-3 * (u * u);
+          for (let k = 0; k < numPts; k++) {
+            const alpha = k * Math.PI * 2 / (numPts - 1);
+            const xNorm = 0.5 * Math.cos(alpha);
+            let yNorm = 0;
+            if (Math.sin(alpha) >= 0) {
+              const camber = 2e-3 * (1 - 4 * xNorm * xNorm) * (1 - 0.45 * u);
+              yNorm = thick * Math.sin(alpha) + camber;
+            } else {
+              yNorm = 0.22 * thick * Math.sin(alpha);
+            }
+            const xRot = xNorm * chord * Math.cos(twistRad) - yNorm * Math.sin(twistRad);
+            const yRot = xNorm * chord * Math.sin(twistRad) + yNorm * Math.cos(twistRad);
+            pathArray[k].push(new BABYLON.Vector3(r, yRot + dihedral, xRot + sweep));
+          }
+        }
+        const bladeMesh = BABYLON.MeshBuilder.CreateRibbon(bladeName, {
+          pathArray,
+          closeArray: false,
+          closePath: true,
+          sideOrientation: BABYLON.Mesh.DOUBLESIDE
+        }, scene);
+        bladeMesh.material = bladeMat;
+        bladeMesh.parent = bRoot;
+        const rootCollar = BABYLON.MeshBuilder.CreateCylinder(bladeName + "_collar", {
+          diameter: isTripala ? 7e-3 : 9e-3,
+          height: isTripala ? 6e-3 : 8e-3,
+          tessellation: 16
+        }, scene);
+        rootCollar.rotation.z = Math.PI / 2;
+        rootCollar.position.set(rHub * 0.9, 0, 0);
+        rootCollar.material = bladeMat;
+        rootCollar.parent = bRoot;
+        const tipCap = BABYLON.MeshBuilder.CreateSphere(bladeName + "_tip", {
+          diameterX: 4e-3,
+          diameterY: 16e-4,
+          diameterZ: 5e-3,
+          segments: 10
+        }, scene);
+        tipCap.position.set(bladeRadius, 2e-3, -6e-3 * (isCw ? 1 : -1));
+        tipCap.material = hasSilverTip ? propSilverTipMat : bladeMat;
+        tipCap.parent = bRoot;
+        if (hasSilverTip) {
+          const bandWidth = bladeRadius * 0.12;
+          const silverBand = BABYLON.MeshBuilder.CreateBox(bladeName + "_silver", {
+            width: bandWidth,
+            height: 22e-4,
+            depth: 8e-3
+          }, scene);
+          silverBand.position.set(bladeRadius - bandWidth / 2, 18e-4, -4e-3 * (isCw ? 1 : -1));
+          silverBand.rotation.y = 13 * Math.PI / 180 * (isCw ? -1 : 1);
+          silverBand.material = propSilverTipMat;
+          silverBand.parent = bRoot;
+        }
+        return bRoot;
+      }
+      __name(createAerodynamicBladeMesh, "createAerodynamicBladeMesh");
       for (let b = 0; b < armCount; b++) {
         const ang = b * Math.PI * 2 / armCount;
         const pNode = new BABYLON.TransformNode("propNode_" + b, scene);
@@ -8258,53 +8309,76 @@ var DronComponent = class {
         pNode.position.set(Math.cos(ang) * armRadius, 0.044, Math.sin(ang) * armRadius);
         const isCw = b % 2 === 0;
         if (isRacer) {
-          const hub = BABYLON.MeshBuilder.CreateCylinder("hub_" + b, { diameter: 0.018, height: 0.01 }, scene);
-          hub.material = steelMat;
+          const hub = BABYLON.MeshBuilder.CreateCylinder("hub_" + b, {
+            diameterTop: 0.019,
+            diameterBottom: 0.022,
+            height: 0.012,
+            tessellation: 32
+          }, scene);
+          hub.material = propPolyMat;
           hub.parent = pNode;
+          const nutFlange = BABYLON.MeshBuilder.CreateCylinder("nutFlange_" + b, { diameter: 0.014, height: 2e-3, tessellation: 20 }, scene);
+          nutFlange.position.y = 7e-3;
+          nutFlange.material = steelMat;
+          nutFlange.parent = pNode;
+          const nutHex = BABYLON.MeshBuilder.CreateCylinder("nutHex_" + b, { diameter: 0.011, height: 7e-3, tessellation: 6 }, scene);
+          nutHex.position.y = 0.011;
+          nutHex.material = steelMat;
+          nutHex.parent = pNode;
+          const nutNylon = BABYLON.MeshBuilder.CreateCylinder("nutNylon_" + b, { diameterTop: 5e-3, diameterBottom: 8e-3, height: 2e-3 }, scene);
+          nutNylon.position.y = 0.015;
+          nutNylon.material = isCw ? propCcwMat : propCwMat;
+          nutNylon.parent = pNode;
           for (let p = 0; p < 3; p++) {
             const bladeAng = p * Math.PI * 2 / 3;
-            const bladeNode = new BABYLON.TransformNode("bNode_" + b + "_" + p, scene);
-            bladeNode.parent = pNode;
-            bladeNode.rotation.y = bladeAng;
-            const blade = BABYLON.MeshBuilder.CreateBox("blade_" + b + "_" + p, { width: 0.076, height: 25e-4, depth: 0.016 }, scene);
-            blade.position.x = 0.04;
-            blade.rotation.y = isCw ? -0.32 : 0.32;
-            blade.material = propWhiteMat;
-            blade.parent = bladeNode;
+            createAerodynamicBladeMesh(
+              `blade_${b}_${p}`,
+              0.076,
+              isCw,
+              true,
+              propWhiteMat,
+              pNode,
+              bladeAng,
+              false
+            );
           }
-          const nut = BABYLON.MeshBuilder.CreateCylinder("nut_" + b, { diameterTop: 4e-3, diameterBottom: 0.014, height: 0.012 }, scene);
-          nut.position.y = 9e-3;
-          nut.material = steelMat;
-          nut.parent = pNode;
         } else {
-          const tipMat = isCw ? propCwMat : propCcwMat;
-          const hub = BABYLON.MeshBuilder.CreateCylinder("hub_" + b, { diameter: 0.024, height: 0.014 }, scene);
+          const hub = BABYLON.MeshBuilder.CreateCylinder("hub_" + b, {
+            diameterTop: 0.024,
+            diameterBottom: 0.027,
+            height: 0.015,
+            tessellation: 32
+          }, scene);
           hub.material = carbonMat;
           hub.parent = pNode;
-          const blade1 = BABYLON.MeshBuilder.CreateBox("blade1_" + b, { width: 0.14, height: 3e-3, depth: 0.024 }, scene);
-          blade1.position.x = 0.075;
-          blade1.rotation.y = isCw ? -0.25 : 0.25;
-          blade1.material = carbonMat;
-          blade1.parent = pNode;
-          const tip1 = BABYLON.MeshBuilder.CreateBox("tip1_" + b, { width: 0.035, height: 35e-4, depth: 0.02 }, scene);
-          tip1.position.x = 0.13;
-          tip1.rotation.y = isCw ? -0.25 : 0.25;
-          tip1.material = tipMat;
-          tip1.parent = pNode;
-          const blade2 = BABYLON.MeshBuilder.CreateBox("blade2_" + b, { width: 0.14, height: 3e-3, depth: 0.024 }, scene);
-          blade2.position.x = -0.075;
-          blade2.rotation.y = isCw ? -0.25 : 0.25;
-          blade2.material = carbonMat;
-          blade2.parent = pNode;
-          const tip2 = BABYLON.MeshBuilder.CreateBox("tip2_" + b, { width: 0.035, height: 35e-4, depth: 0.02 }, scene);
-          tip2.position.x = -0.13;
-          tip2.rotation.y = isCw ? -0.25 : 0.25;
-          tip2.material = tipMat;
-          tip2.parent = pNode;
-          const nut = BABYLON.MeshBuilder.CreateCylinder("nut_" + b, { diameterTop: 3e-3, diameterBottom: 0.018, height: 0.02 }, scene);
-          nut.position.y = 0.012;
-          nut.material = redCncMat;
-          nut.parent = pNode;
+          const nutFlange = BABYLON.MeshBuilder.CreateCylinder("nutFlange_" + b, { diameter: 0.018, height: 3e-3, tessellation: 24 }, scene);
+          nutFlange.position.y = 85e-4;
+          nutFlange.material = redCncMat;
+          nutFlange.parent = pNode;
+          const nutBullet = BABYLON.MeshBuilder.CreateCylinder("nutBullet_" + b, { diameterTop: 3e-3, diameterBottom: 0.014, height: 0.014, tessellation: 20 }, scene);
+          nutBullet.position.y = 0.016;
+          nutBullet.material = redCncMat;
+          nutBullet.parent = pNode;
+          const m5Shaft = BABYLON.MeshBuilder.CreateCylinder("m5Shaft_" + b, { diameter: 48e-4, height: 0.018 }, scene);
+          m5Shaft.position.y = 0.012;
+          m5Shaft.material = steelMat;
+          m5Shaft.parent = pNode;
+          [0, Math.PI].forEach((bladeAng, p) => {
+            createAerodynamicBladeMesh(
+              `blade_${b}_${p}`,
+              0.145,
+              isCw,
+              false,
+              carbonMat,
+              pNode,
+              bladeAng,
+              true
+            );
+            const pivotPin = BABYLON.MeshBuilder.CreateCylinder(`pivotPin_${b}_${p}`, { diameter: 35e-4, height: 0.016, tessellation: 14 }, scene);
+            pivotPin.position.set(Math.cos(bladeAng) * 0.011, 0, Math.sin(bladeAng) * 0.011);
+            pivotPin.material = steelMat;
+            pivotPin.parent = pNode;
+          });
         }
         propNodes.push(pNode);
       }
@@ -8312,16 +8386,16 @@ var DronComponent = class {
         id: 8,
         key: "helices",
         category: "AERODIN\xC1MICA Y PROPULSI\xD3N",
-        shortTag: isRacer ? "\u{1F300} 4 H\xC9LICES TRIPALA BLANCAS" : `\u{1F300} ${armCount} H\xC9LICES 12x4.5"`,
-        name: isRacer ? "Juego de 4 H\xE9lices Tripala 5x4.3x3 Competici\xF3n (Blanco Policarbonato)" : `Juego de ${armCount} H\xE9lices 12x4.5" CW (Naranja) y CCW (Azul)`,
-        material: isRacer ? "Policarbonato de Alto Impacto HQProp V1S" : "Fibra de Carbono Compuesta Reforzada + Tuercas Bala M6 Al 7075",
-        specs: isRacer ? { palas: "3 Palas por H\xE9lice (Tripala)", paso: '5" x 4.3" Geometr\xEDa Agresiva', traccion: "1890g / motor (7566g Total)", peso: "4.2g por h\xE9lice" } : { pasoDiametro: '12" de Di\xE1metro x 4.5" de Paso', traccionNominal: "1150g @ 6500 RPM", perfil: "Clark-Y Aerodin\xE1mico" },
-        desc: isRacer ? "H\xE9lices tripala de competici\xF3n con respuesta inmediata al acelerador y m\xE1xima tracci\xF3n en virajes." : "Giro alternado (horario y antihorario) para cancelar el torque reactivo en vuelo.",
+        shortTag: isRacer ? "\u{1F300} 4 H\xC9LICES TRIPALA AERODIN\xC1MICAS" : `\u{1F300} ${armCount} H\xC9LICES CLARK-Y 12x4.5"`,
+        name: isRacer ? "Juego de 4 H\xE9lices Tripala HQProp 5x4.3x3 V1S (Perfil Alar Curvado)" : `Juego de ${armCount} H\xE9lices Plegables 12x4.5" Clark-Y con Franjas Reflectantes`,
+        material: isRacer ? "Policarbonato de Alta Resistencia HQProp + Tuercas M5 Nyloc" : "Fibra de Carbono Compuesta Toray + Puntas Reflectantes + Tuercas CNC Al 7075",
+        specs: isRacer ? { perfil: "NACA 4412 Cambered Airfoil", torsi\u00F3n: "Washout Progresivo 28\xB0 a 13\xB0", traccion: "1890g / motor (7566g Total)", peso: "4.2g por h\xE9lice" } : { perfil: "Clark-Y Aerodin\xE1mico Curvado", puntas: "Franjas Plateadas Reflectantes de Alta Visibilidad", traccionNominal: "1150g @ 6500 RPM" },
+        desc: isRacer ? "H\xE9lices tripala con perfil alar convexo, borde de fuga afilado y torsi\xF3n progresiva para m\xE1ximo empuje sin cavitaci\xF3n." : "H\xE9lices plegables de bajo ruido con perfil curvado Clark-Y y tuercas autoblocantes mecanizadas.",
         errorReal: "Si se invierte el sentido de giro de una h\xE9lice (poner CW en lugar de CCW), ese motor empujar\xE1 hacia el suelo en vez de hacia arriba, provocando un volteo catastr\xF3fico inmediato al despegar ('Flip of Death').",
         group: propGroup,
         benchPos: new BABYLON.Vector3(0.48, 0.025, -0.45),
         assembledPos: new BABYLON.Vector3(0, 0, 0),
-        inspectPos: new BABYLON.Vector3(0, 0.28, -0.15),
+        inspectPos: new BABYLON.Vector3(0, 0.035, 0.02),
         isAssembled: false
       });
       navLeds = [];
@@ -8354,6 +8428,7 @@ var DronComponent = class {
       hl.removeAllMeshes();
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
       updatePartsDrawer();
     }
     __name(buildDroneComponents, "buildDroneComponents");
@@ -8637,6 +8712,7 @@ var DronComponent = class {
       hl.removeAllMeshes();
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
       updatePartsDrawer();
     }
     __name(resetWorkbench, "resetWorkbench");
@@ -9663,6 +9739,7 @@ var DronComponent = class {
       });
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
       updatePartsDrawer();
     });
     btnLeftFly.onPointerClickObservable.add(startLiveFlight);
@@ -9812,7 +9889,7 @@ var DronComponent = class {
     partsCardsRow.top = "2px";
     drawerStack.addControl(partsCardsRow);
     let partCardElements = [];
-    function buildPartsDrawerCards() {
+    buildPartsDrawerCards = /* @__PURE__ */ __name(function() {
       partsCardsRow.clearControls();
       partCardElements = [];
       PARTS.forEach((p) => {
@@ -9867,8 +9944,8 @@ var DronComponent = class {
         partCardElements.push({ card, badgeText, badgeRect, part: p });
       });
       updatePartsDrawer();
-    }
-    __name(buildPartsDrawerCards, "buildPartsDrawerCards");
+    }, "buildPartsDrawerCards");
+    buildPartsDrawerCards();
     updatePartsDrawer = /* @__PURE__ */ __name(function() {
       const assembledCount = PARTS.filter((p) => p.isAssembled).length;
       txtDrawerProgress.text = `ENSAMBLAJE: ${assembledCount} / ${PARTS.length} (${Math.round(assembledCount / PARTS.length * 100)}%)`;
@@ -10097,6 +10174,7 @@ var DronComponent = class {
       });
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
       updatePartsDrawer();
     });
     btnDiag.rect.onPointerClickObservable.add(runFlightDiagnostic);
@@ -10229,6 +10307,11 @@ var DronComponent = class {
         });
       }
     });
+    let draggedPart = null;
+    let isDragging = false;
+    let dragPointerStart = { x: 0, y: 0 };
+    let dragOffset = new BABYLON.Vector3(0, 0, 0);
+    const dragPlane = BABYLON.Plane.FromPositionAndNormal(new BABYLON.Vector3(0, 0.025, 0), BABYLON.Vector3.Up());
     scene.onPointerDown = function(evt, pick) {
       if (isIsolatedInspection || isFlightMode) return;
       if (evt.button === 0 && pick.hit && pick.pickedMesh) {
@@ -10236,7 +10319,18 @@ var DronComponent = class {
         for (let i = 0; i < PARTS.length; i++) {
           const part = PARTS[i];
           if (part.group === m || part.group.getChildren().includes(m) || m.isDescendantOf(part.group)) {
-            openPartInspectionScreen(part);
+            draggedPart = part;
+            isDragging = false;
+            dragPointerStart = { x: scene.pointerX, y: scene.pointerY };
+            camera.detachControl();
+            const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, BABYLON.Matrix.Identity(), camera);
+            const dist = ray.intersectsPlane(dragPlane);
+            if (dist !== null) {
+              const hit = ray.origin.add(ray.direction.scale(dist));
+              dragOffset = part.group.position.subtract(hit);
+            } else {
+              dragOffset = BABYLON.Vector3.Zero();
+            }
             break;
           }
         }
@@ -10244,6 +10338,41 @@ var DronComponent = class {
     };
     scene.onPointerMove = function(evt, pick) {
       if (isIsolatedInspection || isFlightMode) return;
+      if (draggedPart) {
+        const moveDist = Math.hypot(scene.pointerX - dragPointerStart.x, scene.pointerY - dragPointerStart.y);
+        if (moveDist > 5) {
+          isDragging = true;
+        }
+        if (isDragging) {
+          const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, BABYLON.Matrix.Identity(), camera);
+          const dist = ray.intersectsPlane(dragPlane);
+          if (dist !== null) {
+            const hit = ray.origin.add(ray.direction.scale(dist));
+            const targetPos = hit.add(dragOffset);
+            targetPos.x = BABYLON.Scalar.Clamp(targetPos.x, -0.65, 0.65);
+            targetPos.z = BABYLON.Scalar.Clamp(targetPos.z, -0.45, 0.45);
+            targetPos.y = 0.045;
+            draggedPart.group.position.copyFrom(targetPos);
+            snapRing.isVisible = true;
+            snapDisc.isVisible = true;
+            const distToSnap = Math.hypot(targetPos.x, targetPos.z - 0.02);
+            if (distToSnap < 0.22) {
+              snapRingMat.emissiveColor.set(0.1, 1, 0.4);
+              snapDiscMat.emissiveColor.set(0.1, 1, 0.4);
+              snapDiscMat.alpha = 0.55;
+              hl.removeAllMeshes();
+              draggedPart.group.getChildMeshes().forEach((cm) => hl.addMesh(cm, BABYLON.Color3.FromHexString("#10b981")));
+            } else {
+              snapRingMat.emissiveColor.set(0, 0.85, 1);
+              snapDiscMat.emissiveColor.set(0, 0.6, 1);
+              snapDiscMat.alpha = 0.25;
+              hl.removeAllMeshes();
+              draggedPart.group.getChildMeshes().forEach((cm) => hl.addMesh(cm, BABYLON.Color3.FromHexString("#00e5ff")));
+            }
+          }
+          return;
+        }
+      }
       if (pick.hit && pick.pickedMesh) {
         const m = pick.pickedMesh;
         let found = false;
@@ -10261,6 +10390,36 @@ var DronComponent = class {
         hl.removeAllMeshes();
       }
     };
+    scene.onPointerUp = function(evt, pick) {
+      const canvas2 = scene.getEngine().getRenderingCanvas();
+      if (canvas2) camera.attachControl(canvas2, true);
+      if (isIsolatedInspection || isFlightMode) {
+        return;
+      }
+      if (draggedPart) {
+        snapRing.isVisible = false;
+        snapDisc.isVisible = false;
+        if (isDragging) {
+          const distToSnap = Math.hypot(draggedPart.group.position.x, draggedPart.group.position.z - 0.02);
+          if (distToSnap < 0.22) {
+            snapPartToAssembled(draggedPart);
+            showWorkbenchDossier(draggedPart);
+          } else {
+            draggedPart.isAssembled = false;
+            draggedPart.group.position.y = draggedPart.benchPos.y;
+            updateLabelsVisibility();
+            updateHUD();
+            updatePartsDrawer();
+            showWorkbenchDossier(draggedPart);
+          }
+        } else {
+          showWorkbenchDossier(draggedPart);
+        }
+        draggedPart = null;
+        isDragging = false;
+        hl.removeAllMeshes();
+      }
+    };
     buildDroneComponents(activePrototypeId);
   }
 };
@@ -10274,13 +10433,6 @@ var scriptsMap = {
   _applyScriptsForObject,
   _preloadScriptsAssets,
   _removeRegisteredScriptInstance,
-  getDefaultRenderingPipeline,
-  getMotionBlurPostProcess,
-  getSSAO2RenderingPipeline,
-  getSSRRenderingPipeline,
-  getTAARenderingPipeline,
-  getVLSPostProcess,
-  getVolumetricLightingRenderingPipeline,
   loadScene,
   scriptAssetsCache,
   scriptsDictionary,

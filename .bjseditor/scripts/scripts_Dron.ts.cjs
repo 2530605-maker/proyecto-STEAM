@@ -378168,7 +378168,7 @@ var DronComponent = class {
     try {
       pipeline = new DefaultRenderingPipeline("defaultPipeline", true, scene, [camera]);
       if (pipeline) {
-        pipeline.samples = 4;
+        pipeline.samples = 2;
         scene.imageProcessingConfiguration.toneMappingEnabled = true;
         scene.imageProcessingConfiguration.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
         scene.imageProcessingConfiguration.contrast = 1.15;
@@ -378484,6 +378484,7 @@ var DronComponent = class {
     makeTray(-0.95, 0.32, 0.4, 0.32);
     makeTray(0.95, -0.32, 0.4, 0.32);
     makeTray(0.95, 0.32, 0.4, 0.32);
+    workbenchRoot.getChildMeshes().forEach((m) => m.freezeWorldMatrix());
     const showroomPedestal = MeshBuilder.CreateCylinder("showroomPedestal", { diameter: 0.46, height: 0.014, tessellation: 64 }, scene);
     showroomPedestal.position.set(0, 7e-3, 0.02);
     const pedestalMat = new PBRMaterial("pedestalMat", scene);
@@ -378528,6 +378529,12 @@ var DronComponent = class {
     let bottomBar = null;
     let partsDrawer = null;
     let workbenchDossier = null;
+    let buildPartsDrawerCards = /* @__PURE__ */ __name(() => {
+    }, "buildPartsDrawerCards");
+    let updatePartsDrawer = /* @__PURE__ */ __name(() => {
+    }, "updatePartsDrawer");
+    let showWorkbenchDossier = /* @__PURE__ */ __name((p) => {
+    }, "showWorkbenchDossier");
     function setWorkshopUIVisibility(visible) {
       if (topNavRibbon) topNavRibbon.isVisible = visible;
       if (btnFullScreen) btnFullScreen.isVisible = visible;
@@ -378544,7 +378551,7 @@ var DronComponent = class {
     let PARTS = [];
     let propNodes = [];
     let aeroSystemRoot = null;
-    let isAeroVisible = true;
+    let isAeroVisible = false;
     let thrustVectorMeshes = [];
     let downwashVortices = [];
     let navLeds = [];
@@ -379044,6 +379051,8 @@ var DronComponent = class {
       hl.removeAllMeshes();
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
+      updatePartsDrawer();
     }
     __name(buildDroneComponents, "buildDroneComponents");
     function buildAeroVisualizationSystem(armCount, armRadius) {
@@ -379236,47 +379245,72 @@ var DronComponent = class {
     }
     __name(create3DLabels, "create3DLabels");
     let isMoving = false;
-    function animateHandAssemble(part, onComplete) {
-      if (isMoving) return;
-      isMoving = true;
+    function showAssemblyCelebrationToast() {
+      try {
+        const toast = new Rectangle("toastAssemble");
+        toast.width = "480px";
+        toast.height = "54px";
+        toast.cornerRadius = 8;
+        toast.background = "rgba(4, 78, 56, 0.95)";
+        toast.color = "#34d399";
+        toast.thickness = 1.5;
+        toast.verticalAlignment = Control.VERTICAL_ALIGNMENT_TOP;
+        toast.top = "62px";
+        toast.isPointerBlocker = false;
+        const txt = new TextBlock();
+        txt.text = "\u{1F3C6} \xA1DRON 100% ENSAMBLADO CON \xC9XITO!\nTodos los componentes conectados y listos para volar";
+        txt.color = "#ffffff";
+        txt.fontSize = 11;
+        txt.fontStyle = "bold";
+        toast.addControl(txt);
+        ui.addControl(toast);
+        setTimeout(() => {
+          ui.removeControl(toast);
+          toast.dispose();
+        }, 4e3);
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+    __name(showAssemblyCelebrationToast, "showAssemblyCelebrationToast");
+    function snapPartToAssembled(part, onComplete) {
+      if (!part) return;
       const startPos = part.group.position.clone();
-      const midPos = part.inspectPos;
       const endPos = part.assembledPos;
       const startTime = performance.now();
-      const duration = 1050;
+      const duration = 280;
       hl.removeAllMeshes();
-      part.group.getChildMeshes().forEach((m) => hl.addMesh(m, Color3.FromHexString("#00e5ff")));
+      part.group.getChildMeshes().forEach((m) => hl.addMesh(m, Color3.FromHexString("#10b981")));
       const obs = scene.onBeforeRenderObservable.add(() => {
         const elapsed = performance.now() - startTime;
         const t = Math.min(elapsed / duration, 1);
-        if (t < 0.45) {
-          const subT = t / 0.45;
-          const ease = subT < 0.5 ? 2 * subT * subT : 1 - Math.pow(-2 * subT + 2, 2) / 2;
-          part.group.position = Vector3.Lerp(startPos, midPos, ease);
-        } else {
-          const subT = (t - 0.45) / 0.55;
-          const ease = subT < 0.5 ? 2 * subT * subT : 1 - Math.pow(-2 * subT + 2, 2) / 2;
-          part.group.position = Vector3.Lerp(midPos, endPos, ease);
-        }
+        const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        part.group.position = Vector3.Lerp(startPos, endPos, ease);
         if (t >= 1) {
           part.group.position.copyFrom(endPos);
+          part.group.rotation.set(0, 0, 0);
           part.isAssembled = true;
           scene.onBeforeRenderObservable.remove(obs);
-          isMoving = false;
-          setTimeout(() => hl.removeAllMeshes(), 400);
+          setTimeout(() => hl.removeAllMeshes(), 350);
           updateLabelsVisibility();
+          updateHUD();
+          updatePartsDrawer();
+          const assembledCount = PARTS.filter((p) => p.isAssembled).length;
+          if (assembledCount === PARTS.length) {
+            showAssemblyCelebrationToast();
+          }
           if (onComplete) onComplete();
         }
       });
     }
-    __name(animateHandAssemble, "animateHandAssemble");
+    __name(snapPartToAssembled, "snapPartToAssembled");
+    const animateHandAssemble = snapPartToAssembled;
     function disassemblePart(part) {
-      if (isMoving || !part.isAssembled) return;
-      isMoving = true;
+      if (!part || !part.isAssembled) return;
       const startPos = part.group.position.clone();
       const endPos = part.benchPos;
       const startTime = performance.now();
-      const duration = 750;
+      const duration = 300;
       const obs = scene.onBeforeRenderObservable.add(() => {
         const elapsed = performance.now() - startTime;
         const t = Math.min(elapsed / duration, 1);
@@ -379286,9 +379320,9 @@ var DronComponent = class {
           part.group.position.copyFrom(endPos);
           part.isAssembled = false;
           scene.onBeforeRenderObservable.remove(obs);
-          isMoving = false;
           updateLabelsVisibility();
           updateHUD();
+          updatePartsDrawer();
         }
       });
     }
@@ -379301,6 +379335,8 @@ var DronComponent = class {
       hl.removeAllMeshes();
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
+      updatePartsDrawer();
     }
     __name(resetWorkbench, "resetWorkbench");
     function updateLabelsVisibility() {
@@ -380326,6 +380362,8 @@ var DronComponent = class {
       });
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
+      updatePartsDrawer();
     });
     btnLeftFly.onPointerClickObservable.add(startLiveFlight);
     btnLeftAero.onPointerClickObservable.add(() => {
@@ -380429,8 +380467,284 @@ var DronComponent = class {
     txtDBadge.fontStyle = "bold";
     dBadge.addControl(txtDBadge);
     fStack.addControl(dBadge);
+    partsDrawer = new Rectangle("partsDrawer");
+    partsDrawer.width = "890px";
+    partsDrawer.height = "104px";
+    partsDrawer.cornerRadius = 8;
+    partsDrawer.thickness = 1.5;
+    partsDrawer.color = "#00e5ff";
+    partsDrawer.background = "rgba(6, 12, 28, 0.95)";
+    partsDrawer.horizontalAlignment = Control.HORIZONTAL_ALIGNMENT_CENTER;
+    partsDrawer.verticalAlignment = Control.VERTICAL_ALIGNMENT_BOTTOM;
+    partsDrawer.top = "-72px";
+    partsDrawer.isPointerBlocker = true;
+    ui.addControl(partsDrawer);
+    const drawerStack = new StackPanel();
+    drawerStack.width = "100%";
+    drawerStack.verticalAlignment = Control.VERTICAL_ALIGNMENT_TOP;
+    partsDrawer.addControl(drawerStack);
+    const drawerHeader = new Rectangle("drawerHeader");
+    drawerHeader.height = "26px";
+    drawerHeader.width = "100%";
+    drawerHeader.thickness = 0;
+    drawerHeader.background = "rgba(10, 25, 48, 0.9)";
+    drawerStack.addControl(drawerHeader);
+    const txtDrawerTitle = new TextBlock();
+    txtDrawerTitle.text = "\u{1F4E6} CAT\xC1LOGO DE PIEZAS DEL DRON (LIFTOFF) \u2022 ARRASTRA EN LA MESA O TOCA PARA MONTAR";
+    txtDrawerTitle.color = "#38bdf8";
+    txtDrawerTitle.fontSize = 10;
+    txtDrawerTitle.fontStyle = "bold";
+    txtDrawerTitle.left = "14px";
+    txtDrawerTitle.textHorizontalAlignment = Control.HORIZONTAL_ALIGNMENT_LEFT;
+    drawerHeader.addControl(txtDrawerTitle);
+    const txtDrawerProgress = new TextBlock();
+    txtDrawerProgress.text = "ENSAMBLAJE: 8/8 (100%)";
+    txtDrawerProgress.color = "#34d399";
+    txtDrawerProgress.fontSize = 10;
+    txtDrawerProgress.fontStyle = "bold";
+    txtDrawerProgress.left = "-14px";
+    txtDrawerProgress.textHorizontalAlignment = Control.HORIZONTAL_ALIGNMENT_RIGHT;
+    drawerHeader.addControl(txtDrawerProgress);
+    const partsCardsRow = new StackPanel("partsCardsRow");
+    partsCardsRow.isVertical = false;
+    partsCardsRow.height = "76px";
+    partsCardsRow.width = "100%";
+    partsCardsRow.top = "2px";
+    drawerStack.addControl(partsCardsRow);
+    let partCardElements = [];
+    buildPartsDrawerCards = /* @__PURE__ */ __name(function() {
+      partsCardsRow.clearControls();
+      partCardElements = [];
+      PARTS.forEach((p) => {
+        const card = new Rectangle("pCard_" + p.id);
+        card.width = "104px";
+        card.height = "68px";
+        card.cornerRadius = 6;
+        card.thickness = p.isAssembled ? 1 : 1.5;
+        card.color = p.isAssembled ? "rgba(52, 211, 153, 0.4)" : "#00e5ff";
+        card.background = p.isAssembled ? "rgba(6, 78, 59, 0.3)" : "rgba(15, 23, 42, 0.85)";
+        card.left = "3px";
+        card.isPointerBlocker = true;
+        card.hoverCursor = "pointer";
+        const cStack = new StackPanel();
+        cStack.verticalAlignment = Control.VERTICAL_ALIGNMENT_CENTER;
+        card.addControl(cStack);
+        const cTitle = new TextBlock();
+        cTitle.text = p.shortTag;
+        cTitle.color = "#ffffff";
+        cTitle.fontSize = 8.8;
+        cTitle.fontStyle = "bold";
+        cTitle.height = "16px";
+        cStack.addControl(cTitle);
+        const cSub = new TextBlock();
+        cSub.text = p.category ? p.category.split(" ")[0] : "COMPONENTE";
+        cSub.color = "#94a3b8";
+        cSub.fontSize = 7.5;
+        cSub.height = "14px";
+        cStack.addControl(cSub);
+        const badgeRect = new Rectangle();
+        badgeRect.width = "92px";
+        badgeRect.height = "18px";
+        badgeRect.cornerRadius = 4;
+        badgeRect.thickness = 0;
+        badgeRect.background = p.isAssembled ? "#059669" : "#0284c7";
+        const badgeText = new TextBlock();
+        badgeText.text = p.isAssembled ? "\u2713 MONTADA" : "\u{1F590}\uFE0F EN MESA";
+        badgeText.color = "#ffffff";
+        badgeText.fontSize = 8.5;
+        badgeText.fontStyle = "bold";
+        badgeRect.addControl(badgeText);
+        cStack.addControl(badgeRect);
+        card.onPointerClickObservable.add(() => {
+          if (p.isAssembled) {
+            disassemblePart(p);
+          } else {
+            snapPartToAssembled(p);
+          }
+          showWorkbenchDossier(p);
+        });
+        partsCardsRow.addControl(card);
+        partCardElements.push({ card, badgeText, badgeRect, part: p });
+      });
+      updatePartsDrawer();
+    }, "buildPartsDrawerCards");
+    buildPartsDrawerCards();
+    updatePartsDrawer = /* @__PURE__ */ __name(function() {
+      const assembledCount = PARTS.filter((p) => p.isAssembled).length;
+      txtDrawerProgress.text = `ENSAMBLAJE: ${assembledCount} / ${PARTS.length} (${Math.round(assembledCount / PARTS.length * 100)}%)`;
+      txtDrawerProgress.color = assembledCount === PARTS.length ? "#34d399" : "#fbbf24";
+      partCardElements.forEach((item) => {
+        const isAss = item.part.isAssembled;
+        item.badgeText.text = isAss ? "\u2713 MONTADA" : "\u{1F590}\uFE0F EN MESA";
+        item.badgeRect.background = isAss ? "#059669" : "#0284c7";
+        item.card.thickness = isAss ? 1 : 1.5;
+        item.card.color = isAss ? "rgba(52, 211, 153, 0.4)" : "#00e5ff";
+        item.card.background = isAss ? "rgba(6, 78, 59, 0.3)" : "rgba(15, 23, 42, 0.85)";
+      });
+    }, "updatePartsDrawer");
+    workbenchDossier = new Rectangle("workbenchDossier");
+    workbenchDossier.width = "300px";
+    workbenchDossier.height = "380px";
+    workbenchDossier.cornerRadius = 10;
+    workbenchDossier.thickness = 1.5;
+    workbenchDossier.color = "#00e5ff";
+    workbenchDossier.background = "rgba(4, 10, 24, 0.96)";
+    workbenchDossier.horizontalAlignment = Control.HORIZONTAL_ALIGNMENT_RIGHT;
+    workbenchDossier.verticalAlignment = Control.VERTICAL_ALIGNMENT_CENTER;
+    workbenchDossier.left = "-20px";
+    workbenchDossier.isPointerBlocker = true;
+    workbenchDossier.isVisible = false;
+    ui.addControl(workbenchDossier);
+    const wStack = new StackPanel();
+    wStack.width = "270px";
+    wStack.top = "10px";
+    wStack.verticalAlignment = Control.VERTICAL_ALIGNMENT_TOP;
+    workbenchDossier.addControl(wStack);
+    const wHeaderRow = new Rectangle();
+    wHeaderRow.height = "24px";
+    wHeaderRow.thickness = 0;
+    wStack.addControl(wHeaderRow);
+    const txtWCat = new TextBlock();
+    txtWCat.text = "FICHA T\xC9CNICA";
+    txtWCat.color = "#38bdf8";
+    txtWCat.fontSize = 10;
+    txtWCat.fontStyle = "bold";
+    txtWCat.textHorizontalAlignment = Control.HORIZONTAL_ALIGNMENT_LEFT;
+    wHeaderRow.addControl(txtWCat);
+    const btnWClose = new Rectangle();
+    btnWClose.width = "24px";
+    btnWClose.height = "24px";
+    btnWClose.cornerRadius = 4;
+    btnWClose.background = "rgba(239, 68, 68, 0.2)";
+    btnWClose.color = "#ef4444";
+    btnWClose.thickness = 1;
+    btnWClose.horizontalAlignment = Control.HORIZONTAL_ALIGNMENT_RIGHT;
+    btnWClose.hoverCursor = "pointer";
+    const txtWClose = new TextBlock();
+    txtWClose.text = "\u2715";
+    txtWClose.color = "#ef4444";
+    txtWClose.fontSize = 12;
+    txtWClose.fontStyle = "bold";
+    btnWClose.addControl(txtWClose);
+    btnWClose.onPointerClickObservable.add(() => {
+      workbenchDossier.isVisible = false;
+      hl.removeAllMeshes();
+    });
+    wHeaderRow.addControl(btnWClose);
+    const txtWTitle = new TextBlock();
+    txtWTitle.text = "COMPONENTE";
+    txtWTitle.color = "#ffffff";
+    txtWTitle.fontSize = 12.5;
+    txtWTitle.fontStyle = "bold";
+    txtWTitle.textWrapping = true;
+    txtWTitle.height = "36px";
+    txtWTitle.textHorizontalAlignment = Control.HORIZONTAL_ALIGNMENT_LEFT;
+    wStack.addControl(txtWTitle);
+    const txtWMat = new TextBlock();
+    txtWMat.text = "Material: ...";
+    txtWMat.color = "#00e5ff";
+    txtWMat.fontSize = 10;
+    txtWMat.textWrapping = true;
+    txtWMat.height = "28px";
+    txtWMat.textHorizontalAlignment = Control.HORIZONTAL_ALIGNMENT_LEFT;
+    wStack.addControl(txtWMat);
+    const txtWSpecs = new TextBlock();
+    txtWSpecs.text = "...";
+    txtWSpecs.color = "#cbd5e1";
+    txtWSpecs.fontSize = 9.5;
+    txtWSpecs.textWrapping = true;
+    txtWSpecs.height = "90px";
+    txtWSpecs.textHorizontalAlignment = Control.HORIZONTAL_ALIGNMENT_LEFT;
+    wStack.addControl(txtWSpecs);
+    const wAlertBox = new Rectangle();
+    wAlertBox.height = "52px";
+    wAlertBox.width = "270px";
+    wAlertBox.cornerRadius = 6;
+    wAlertBox.background = "rgba(180, 83, 9, 0.25)";
+    wAlertBox.color = "#f59e0b";
+    wAlertBox.thickness = 1;
+    wStack.addControl(wAlertBox);
+    const txtWAlert = new TextBlock();
+    txtWAlert.text = "\u26A0\uFE0F Regla de Ingenier\xEDa: ...";
+    txtWAlert.color = "#fde68a";
+    txtWAlert.fontSize = 8.5;
+    txtWAlert.textWrapping = true;
+    txtWAlert.paddingLeft = "6px";
+    txtWAlert.paddingRight = "6px";
+    wAlertBox.addControl(txtWAlert);
+    const wActionRow = new StackPanel();
+    wActionRow.isVertical = false;
+    wActionRow.height = "36px";
+    wActionRow.top = "10px";
+    wStack.addControl(wActionRow);
+    let activeDossierPart = null;
+    const btnWMount = new Rectangle();
+    btnWMount.width = "130px";
+    btnWMount.height = "30px";
+    btnWMount.cornerRadius = 6;
+    btnWMount.background = "#059669";
+    btnWMount.color = "#34d399";
+    btnWMount.thickness = 1;
+    btnWMount.hoverCursor = "pointer";
+    const txtWMount = new TextBlock();
+    txtWMount.text = "\u{1F527} Montar / Quitar";
+    txtWMount.color = "#ffffff";
+    txtWMount.fontSize = 10;
+    txtWMount.fontStyle = "bold";
+    btnWMount.addControl(txtWMount);
+    btnWMount.onPointerClickObservable.add(() => {
+      if (!activeDossierPart) return;
+      if (activeDossierPart.isAssembled) {
+        disassemblePart(activeDossierPart);
+      } else {
+        snapPartToAssembled(activeDossierPart);
+      }
+      updateWorkbenchDossier(activeDossierPart);
+    });
+    wActionRow.addControl(btnWMount);
+    const btnWShowroom = new Rectangle();
+    btnWShowroom.width = "130px";
+    btnWShowroom.height = "30px";
+    btnWShowroom.cornerRadius = 6;
+    btnWShowroom.background = "#1d4ed8";
+    btnWShowroom.color = "#60a5fa";
+    btnWShowroom.thickness = 1;
+    btnWShowroom.left = "8px";
+    btnWShowroom.hoverCursor = "pointer";
+    const txtWShowroom = new TextBlock();
+    txtWShowroom.text = "\u{1F50D} Estudio 360\xB0";
+    txtWShowroom.color = "#ffffff";
+    txtWShowroom.fontSize = 10;
+    txtWShowroom.fontStyle = "bold";
+    btnWShowroom.addControl(txtWShowroom);
+    btnWShowroom.onPointerClickObservable.add(() => {
+      if (activeDossierPart) openPartInspectionScreen(activeDossierPart);
+    });
+    wActionRow.addControl(btnWShowroom);
+    function updateWorkbenchDossier(p) {
+      activeDossierPart = p;
+      txtWCat.text = `FICHA \u2022 ${p.category ? p.category.split(" ")[0] : "COMPONENTE"}`;
+      txtWTitle.text = p.name;
+      txtWMat.text = `\u{1F52C} ${p.material}`;
+      let s = "";
+      for (const [k, v] of Object.entries(p.specs || {})) {
+        s += `\u2022 ${k.toUpperCase()}: ${v}
+`;
+      }
+      txtWSpecs.text = s || p.desc;
+      txtWAlert.text = `\u26A0\uFE0F Ingenier\xEDa: ${p.errorReal || "Verificar calibraci\xF3n y tolerancias."}`;
+      txtWMount.text = p.isAssembled ? "\u2716 Desmontar a Mesa" : "\u{1F527} Montar en Dron";
+      btnWMount.background = p.isAssembled ? "#991b1b" : "#059669";
+      btnWMount.color = p.isAssembled ? "#f87171" : "#34d399";
+    }
+    __name(updateWorkbenchDossier, "updateWorkbenchDossier");
+    showWorkbenchDossier = /* @__PURE__ */ __name(function(p) {
+      if (!workbenchDossier) return;
+      workbenchDossier.isVisible = true;
+      updateWorkbenchDossier(p);
+    }, "showWorkbenchDossier");
     bottomBar = new Rectangle("bottomBar");
-    bottomBar.width = "820px";
+    bottomBar.width = "860px";
     bottomBar.height = "52px";
     bottomBar.cornerRadius = 8;
     bottomBar.thickness = 1;
@@ -380440,7 +380754,7 @@ var DronComponent = class {
     bottomBar.verticalAlignment = Control.VERTICAL_ALIGNMENT_BOTTOM;
     bottomBar.top = "-14px";
     ui.addControl(bottomBar);
-    function makeBtn(txt, bg, leftPx, w = "115px") {
+    function makeBtn(txt, bg, leftPx, w = "120px") {
       const btn = new Rectangle();
       btn.width = w;
       btn.height = "34px";
@@ -380463,16 +380777,16 @@ var DronComponent = class {
       return { rect: btn, text: t };
     }
     __name(makeBtn, "makeBtn");
-    const btnNextAuto = makeBtn("Paso a Paso \u25B6", "#065f46", "-330px", "115px");
+    const btnToggleCatalog = makeBtn("\u{1F4E6} Cat\xE1logo Piezas", "#0284c7", "-350px", "130px");
     const btnAssembleAll = makeBtn("\u26A1 Armar 100%", "#047857", "-210px", "115px");
-    const btnFlight = makeBtn("\u{1F680} Probar Vuelo", "#15803d", "-90px", "115px");
-    const btnDiag = makeBtn("\u{1F9EA} Diagn\xF3stico", "#b45309", "30px", "115px");
-    const btnIsolate = makeBtn("\u{1F50D} Estudio Pieza", "#1d4ed8", "150px", "115px");
-    const btnReset = makeBtn("\u21A9 Vaciar Banco", "#991b1b", "270px", "115px");
-    btnNextAuto.rect.onPointerClickObservable.add(() => {
-      const nextPart = PARTS.find((p) => !p.isAssembled);
-      if (nextPart) {
-        animateHandAssemble(nextPart, updateHUD);
+    const btnFlight = makeBtn("\u{1F680} Probar Vuelo", "#15803d", "-85px", "115px");
+    const btnDiag = makeBtn("\u{1F9EA} Diagn\xF3stico", "#b45309", "40px", "115px");
+    const btnIsolate = makeBtn("\u{1F50D} Ficha T\xE9cnica", "#1d4ed8", "165px", "115px");
+    const btnReset = makeBtn("\u21A9 Vaciar a Mesa", "#991b1b", "290px", "115px");
+    btnToggleCatalog.rect.onPointerClickObservable.add(() => {
+      if (partsDrawer) {
+        partsDrawer.isVisible = !partsDrawer.isVisible;
+        if (partsDrawer.isVisible) updatePartsDrawer();
       }
     });
     btnAssembleAll.rect.onPointerClickObservable.add(() => {
@@ -380483,12 +380797,14 @@ var DronComponent = class {
       });
       updateLabelsVisibility();
       updateHUD();
+      buildPartsDrawerCards();
+      updatePartsDrawer();
     });
     btnDiag.rect.onPointerClickObservable.add(runFlightDiagnostic);
     btnFlight.rect.onPointerClickObservable.add(startLiveFlight);
     btnIsolate.rect.onPointerClickObservable.add(() => {
       const target = PARTS.find((p) => !p.isAssembled) || PARTS[0];
-      openPartInspectionScreen(target);
+      showWorkbenchDossier(target);
     });
     btnReset.rect.onPointerClickObservable.add(resetWorkbench);
     function updateHUD() {
@@ -380614,6 +380930,11 @@ var DronComponent = class {
         });
       }
     });
+    let draggedPart = null;
+    let isDragging = false;
+    let dragPointerStart = { x: 0, y: 0 };
+    let dragOffset = new Vector3(0, 0, 0);
+    const dragPlane = Plane.FromPositionAndNormal(new Vector3(0, 0.025, 0), Vector3.Up());
     scene.onPointerDown = function(evt, pick) {
       if (isIsolatedInspection || isFlightMode) return;
       if (evt.button === 0 && pick.hit && pick.pickedMesh) {
@@ -380621,7 +380942,18 @@ var DronComponent = class {
         for (let i = 0; i < PARTS.length; i++) {
           const part = PARTS[i];
           if (part.group === m || part.group.getChildren().includes(m) || m.isDescendantOf(part.group)) {
-            openPartInspectionScreen(part);
+            draggedPart = part;
+            isDragging = false;
+            dragPointerStart = { x: scene.pointerX, y: scene.pointerY };
+            camera.detachControl();
+            const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, Matrix.Identity(), camera);
+            const dist = ray.intersectsPlane(dragPlane);
+            if (dist !== null) {
+              const hit = ray.origin.add(ray.direction.scale(dist));
+              dragOffset = part.group.position.subtract(hit);
+            } else {
+              dragOffset = Vector3.Zero();
+            }
             break;
           }
         }
@@ -380629,6 +380961,41 @@ var DronComponent = class {
     };
     scene.onPointerMove = function(evt, pick) {
       if (isIsolatedInspection || isFlightMode) return;
+      if (draggedPart) {
+        const moveDist = Math.hypot(scene.pointerX - dragPointerStart.x, scene.pointerY - dragPointerStart.y);
+        if (moveDist > 5) {
+          isDragging = true;
+        }
+        if (isDragging) {
+          const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, Matrix.Identity(), camera);
+          const dist = ray.intersectsPlane(dragPlane);
+          if (dist !== null) {
+            const hit = ray.origin.add(ray.direction.scale(dist));
+            const targetPos = hit.add(dragOffset);
+            targetPos.x = Scalar.Clamp(targetPos.x, -0.65, 0.65);
+            targetPos.z = Scalar.Clamp(targetPos.z, -0.45, 0.45);
+            targetPos.y = 0.045;
+            draggedPart.group.position.copyFrom(targetPos);
+            snapRing.isVisible = true;
+            snapDisc.isVisible = true;
+            const distToSnap = Math.hypot(targetPos.x, targetPos.z - 0.02);
+            if (distToSnap < 0.22) {
+              snapRingMat.emissiveColor.set(0.1, 1, 0.4);
+              snapDiscMat.emissiveColor.set(0.1, 1, 0.4);
+              snapDiscMat.alpha = 0.55;
+              hl.removeAllMeshes();
+              draggedPart.group.getChildMeshes().forEach((cm) => hl.addMesh(cm, Color3.FromHexString("#10b981")));
+            } else {
+              snapRingMat.emissiveColor.set(0, 0.85, 1);
+              snapDiscMat.emissiveColor.set(0, 0.6, 1);
+              snapDiscMat.alpha = 0.25;
+              hl.removeAllMeshes();
+              draggedPart.group.getChildMeshes().forEach((cm) => hl.addMesh(cm, Color3.FromHexString("#00e5ff")));
+            }
+          }
+          return;
+        }
+      }
       if (pick.hit && pick.pickedMesh) {
         const m = pick.pickedMesh;
         let found = false;
@@ -380643,6 +381010,36 @@ var DronComponent = class {
         }
         if (!found && hl) hl.removeAllMeshes();
       } else if (hl) {
+        hl.removeAllMeshes();
+      }
+    };
+    scene.onPointerUp = function(evt, pick) {
+      const canvas2 = scene.getEngine().getRenderingCanvas();
+      if (canvas2) camera.attachControl(canvas2, true);
+      if (isIsolatedInspection || isFlightMode) {
+        return;
+      }
+      if (draggedPart) {
+        snapRing.isVisible = false;
+        snapDisc.isVisible = false;
+        if (isDragging) {
+          const distToSnap = Math.hypot(draggedPart.group.position.x, draggedPart.group.position.z - 0.02);
+          if (distToSnap < 0.22) {
+            snapPartToAssembled(draggedPart);
+            showWorkbenchDossier(draggedPart);
+          } else {
+            draggedPart.isAssembled = false;
+            draggedPart.group.position.y = draggedPart.benchPos.y;
+            updateLabelsVisibility();
+            updateHUD();
+            updatePartsDrawer();
+            showWorkbenchDossier(draggedPart);
+          }
+        } else {
+          showWorkbenchDossier(draggedPart);
+        }
+        draggedPart = null;
+        isDragging = false;
         hl.removeAllMeshes();
       }
     };
