@@ -1981,31 +1981,33 @@ export default class DronComponent implements IScript {
                 return node;
             }
 
+            const modelSpinNodes: BABYLON.TransformNode[] = [];
+
             if (isRacer) {
                 // 4 Hélices Tri-pala 51466 Makrolon
                 for (let b = 0; b < 4; b++) {
                     const ang = (b * Math.PI * 2) / 4 + Math.PI / 4;
-                    const pNode = new BABYLON.TransformNode("pNode_" + b, scene);
+                    const pNode = new BABYLON.TransformNode("spinProp_racer_" + b, scene);
                     pNode.parent = propGroup;
                     pNode.position.set(Math.cos(ang) * armRadius, 0.038, Math.sin(ang) * armRadius);
 
                     const isCw = (b % 2 === 0);
                     const propMesh = createAerodynamicBladeMesh(`blade_${b}`, isCw, 0.065, true, false);
                     propMesh.parent = pNode;
-                    propNodes.push(pNode);
+                    modelSpinNodes.push(pNode);
                 }
             } else if (isMatrice) {
                 // 4 Hélices Plegables 2110 Invertidas DJI con Franjas Plateadas (Montadas bajo el motor)
                 for (let b = 0; b < 4; b++) {
                     const ang = (b * Math.PI * 2) / 4 + Math.PI / 4;
-                    const pNode = new BABYLON.TransformNode("pNode_" + b, scene);
+                    const pNode = new BABYLON.TransformNode("spinProp_matrice_" + b, scene);
                     pNode.parent = propGroup;
                     pNode.position.set(Math.cos(ang) * armRadius, 0.005, Math.sin(ang) * armRadius); // Invertidas bajo el brazo!
 
                     const isCw = (b % 2 === 0);
                     const propMesh = createAerodynamicBladeMesh(`blade_${b}`, isCw, 0.135, false, true);
                     propMesh.parent = pNode;
-                    propNodes.push(pNode);
+                    modelSpinNodes.push(pNode);
                 }
             } else if (isVtol) {
                 // 4 Hélices VTOL de Sustentación en botalones + 1 Hélice Pusher de Crucero
@@ -2014,50 +2016,54 @@ export default class DronComponent implements IScript {
                     { x: -0.20, z: -0.20 }, { x: 0.20, z: -0.20 }
                 ];
                 vtolProps.forEach((vp, vi) => {
-                    const pNode = new BABYLON.TransformNode("vtolPropNode_" + vi, scene);
+                    const pNode = new BABYLON.TransformNode("spinProp_vtol_" + vi, scene);
                     pNode.parent = propGroup;
                     pNode.position.set(vp.x, 0.085, vp.z);
 
                     const isCw = (vi % 2 === 0);
                     const propMesh = createAerodynamicBladeMesh(`vtolBlade_${vi}`, isCw, 0.095, false, false);
                     propMesh.parent = pNode;
-                    propNodes.push(pNode);
+                    modelSpinNodes.push(pNode);
                 });
 
-                // Hélice de crucero Pusher trasera
-                const pusherPropNode = new BABYLON.TransformNode("pusherPropNode", scene);
+                // Hélice de crucero Pusher trasera (nodo de inclinación separado del nodo de giro)
+                const pusherPropNode = new BABYLON.TransformNode("pusherPropMount", scene);
                 pusherPropNode.parent = propGroup;
                 pusherPropNode.position.set(0, 0.045, -0.26);
                 pusherPropNode.rotation.x = Math.PI / 2;
 
+                const pusherSpinNode = new BABYLON.TransformNode("spinProp_vtol_pusher", scene);
+                pusherSpinNode.parent = pusherPropNode;
+
                 const pusherBlade = createAerodynamicBladeMesh("pusherBlade", true, 0.075, false, false);
-                pusherBlade.parent = pusherPropNode;
-                propNodes.push(pusherPropNode);
+                pusherBlade.parent = pusherSpinNode;
+                modelSpinNodes.push(pusherSpinNode);
             } else {
                 // 8 Hélices Coaxiales Titan Agras (4 superiores y 4 inferiores contrarrotativas)
                 for (let b = 0; b < 4; b++) {
                     const ang = (b * Math.PI * 2) / 4 + Math.PI / 4;
                     // Hélice Superior
-                    const pNodeTop = new BABYLON.TransformNode(`titanPropTop_${b}`, scene);
+                    const pNodeTop = new BABYLON.TransformNode(`spinProp_titanTop_${b}`, scene);
                     pNodeTop.parent = propGroup;
                     pNodeTop.position.set(Math.cos(ang) * armRadius, 0.080, Math.sin(ang) * armRadius);
                     const propTop = createAerodynamicBladeMesh(`tPropTop_${b}`, true, 0.165, false, true);
                     propTop.parent = pNodeTop;
-                    propNodes.push(pNodeTop);
+                    modelSpinNodes.push(pNodeTop);
 
                     // Hélice Inferior Coaxial Contrarrotativa
-                    const pNodeBottom = new BABYLON.TransformNode(`titanPropBottom_${b}`, scene);
+                    const pNodeBottom = new BABYLON.TransformNode(`spinProp_titanBottom_${b}`, scene);
                     pNodeBottom.parent = propGroup;
                     pNodeBottom.position.set(Math.cos(ang) * armRadius, 0.010, Math.sin(ang) * armRadius);
                     const propBottom = createAerodynamicBladeMesh(`tPropBottom_${b}`, false, 0.165, false, true);
                     propBottom.parent = pNodeBottom;
-                    propNodes.push(pNodeBottom);
+                    modelSpinNodes.push(pNodeBottom);
                 }
             }
 
             modelParts.push({
                 droneId: protoType,
                 droneName: droneName,
+                spinNodes: modelSpinNodes,
                 id: 8,
                 key: "helices_prop",
                 category: "AERODINÁMICA Y VECTOR DE SUSTENTACIÓN",
@@ -2120,6 +2126,14 @@ export default class DronComponent implements IScript {
             });
         }
 
+        function refreshPropNodes() {
+            propNodes = [];
+            const propPart = PARTS.find((p: any) => p.id === 8);
+            if (propPart && Array.isArray(propPart.spinNodes)) {
+                propNodes = [...propPart.spinNodes];
+            }
+        }
+
         function buildDroneComponents(protoType: string) {
             if (!isWorkshopInitialized) {
                 initAllWorkshopParts();
@@ -2162,13 +2176,7 @@ export default class DronComponent implements IScript {
             });
 
             // Registrar nodos de hélices del modelo activo para la simulación de giro
-            propNodes = [];
-            droneRoot.getChildTransformNodes().forEach(tn => {
-                const n = tn.name.toLowerCase();
-                if (n.includes("propnode") || n.includes("pushernode")) {
-                    propNodes.push(tn);
-                }
-            });
+            refreshPropNodes();
 
             // Construir sistema de Vectores Aerodinámicos & Envolvente Espacial (Referencia Tierra)
             buildAeroVisualizationSystem(armCount, armRadius);
@@ -2499,6 +2507,7 @@ export default class DronComponent implements IScript {
                     part.group.position.set(0, 0, 0);
                     part.group.rotation.set(0, 0, 0);
                     part.isAssembled = true;
+                    refreshPropNodes();
                     scene.onBeforeRenderObservable.remove(obs);
                     setTimeout(() => hl.removeAllMeshes(), 350);
                     updateLabelsVisibility();
@@ -3666,12 +3675,15 @@ export default class DronComponent implements IScript {
             const assembledCount = PARTS.filter(p => p.isAssembled).length;
             if (assembledCount < PARTS.length) {
                 PARTS.forEach(p => {
-                    p.group.position.copyFrom(p.assembledPos);
+                    p.group.parent = droneRoot;
+                    p.group.position.set(0, 0, 0);
+                    p.group.rotation.set(0, 0, 0);
                     p.isAssembled = true;
                 });
                 updateLabelsVisibility();
                 updateHUD();
             }
+            refreshPropNodes();
 
             diagnosticModal.isVisible = false;
             setWorkshopUIVisibility(false);
@@ -3948,10 +3960,12 @@ export default class DronComponent implements IScript {
 
         btnLeftAssemble.onPointerClickObservable.add(() => {
             PARTS.forEach(p => {
-                p.group.position.copyFrom(p.assembledPos);
+                p.group.parent = droneRoot;
+                p.group.position.set(0, 0, 0);
                 p.group.rotation.set(0, 0, 0);
                 p.isAssembled = true;
             });
+            refreshPropNodes();
             updateLabelsVisibility();
             updateHUD();
             buildPartsDrawerCards();
@@ -4522,13 +4536,14 @@ export default class DronComponent implements IScript {
             if (isFlightMode) {
                 const elapsedFlightSec = Math.floor((now - flightStartTime) / 1000);
 
-                // Spool-up / Spool-down de hélices
-                const targetSpin = isLanding ? 0.0 : 0.65;
-                propSpinSpeed = BABYLON.Scalar.Lerp(propSpinSpeed, targetSpin, dt * 3.5);
+                // Spool-up / Spool-down de hélices (normalizado a deltaTime)
+                const targetSpin = isLanding ? 0.0 : 0.48;
+                propSpinSpeed = BABYLON.Scalar.Lerp(propSpinSpeed, targetSpin, Math.min(dt * 4.5, 0.35));
+                const spinStep = propSpinSpeed * BABYLON.Scalar.Clamp(dt * 60, 0.25, 2.2);
 
                 propNodes.forEach((pn, idx) => {
                     const dir = (idx % 2 === 0) ? 1 : -1;
-                    pn.rotation.y += propSpinSpeed * dir;
+                    pn.rotation.y += spinStep * dir;
                 });
 
                 if (isLanding) {
