@@ -23,6 +23,7 @@ import {
 // Request all plugins
 import "babylonjs-editor-tools/loading/gaussian-splatting";
 import "babylonjs-editor-tools/loading/script/preload/plugins/gui";
+import "babylonjs-editor-tools/loading/script/preload/plugins/navmesh";
 
 import * as scripts_Dron from "./scripts/Dron";
 

@@ -956,12 +956,14 @@ export default class DronComponent implements IScript {
 
         // Entorno Exterior Realista de Pruebas de Vuelo (Bosque, Torres Alta Tensión, Skyline, LiDAR)
         const outdoorEnv: OutdoorFlightSystem = createOutdoorFlightEnvironment(scene, droneRoot);
-        let isLidarActive = true;
+        let isLidarActive = false;
         let isAutoMission = false;
         let missionWpIdx = 0;
-        let flightCamMode: "chase" | "fpv" = "chase";
+        let flightCamMode: "chase" | "free" | "fpv" = "chase";
+        let isFlightCamDragging = false;
         let flightVelX = 0;
         let flightVelZ = 0;
+        const visitedCheckpoints = new Set<number>();
 
         function registerShadowCasters(node: BABYLON.TransformNode) {
             if (!shadowGenerator) return;
@@ -3430,6 +3432,15 @@ export default class DronComponent implements IScript {
 
         let toastTimer: any = null;
         showToastMessage = (type: "success" | "info" | "warn", msg: string) => {
+            if (isFlightMode) {
+                toastBanner.horizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_RIGHT;
+                toastBanner.left = "-20px";
+                toastBanner.top = "56px";
+            } else {
+                toastBanner.horizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_CENTER;
+                toastBanner.left = "0px";
+                toastBanner.top = "52px";
+            }
             toastBanner.color = (type === "success") ? "#10b981" : ((type === "warn") ? "#f59e0b" : "#38bdf8");
             toastBanner.background = (type === "success") ? "rgba(6, 28, 18, 0.94)" : "rgba(15, 23, 42, 0.94)";
             toastTxt.color = (type === "success") ? "#34d399" : ((type === "warn") ? "#fbbf24" : "#38bdf8");
@@ -3691,7 +3702,7 @@ export default class DronComponent implements IScript {
 
         const btnToggleLidar = makeFlightHudBtn("📡 LiDAR: ON", "#0369a1", "#38bdf8", "105px");
         const btnToggleMission = makeFlightHudBtn("🗺️ Ruta Auto: OFF", "#334155", "#f59e0b", "120px");
-        const btnToggleCamMode = makeFlightHudBtn("📷 Vista: 3ra", "#1e3a8a", "#60a5fa", "105px");
+        const btnToggleCamMode = makeFlightHudBtn("📷 Cám: Seguir", "#1e3a8a", "#60a5fa", "108px");
         const btnLand = makeFlightHudBtn("🛬 Volver Taller", "#991b1b", "#fca5a5", "115px");
 
         btnToggleLidar.rect.onPointerClickObservable.add(() => {
@@ -3716,14 +3727,20 @@ export default class DronComponent implements IScript {
         });
 
         btnToggleCamMode.rect.onPointerClickObservable.add(() => {
-            flightCamMode = (flightCamMode === "chase") ? "fpv" : "chase";
-            btnToggleCamMode.txt.text = (flightCamMode === "chase") ? "📷 Vista: 3ra" : "📷 Vista: FPV";
-            if (flightCamMode === "fpv") {
+            if (flightCamMode === "chase") {
+                flightCamMode = "free";
+                btnToggleCamMode.txt.text = "📷 Cám: Libre";
+            } else if (flightCamMode === "free") {
+                flightCamMode = "fpv";
+                btnToggleCamMode.txt.text = "📷 Cám: FPV";
                 camera.radius = 0.72;
                 camera.beta = 1.38;
             } else {
-                camera.radius = 3.2;
-                camera.beta = 1.18;
+                flightCamMode = "chase";
+                btnToggleCamMode.txt.text = "📷 Cám: Seguir";
+                const r = activePrototypeId === "drl_racer" ? 1.05 : (activePrototypeId === "agras_titan" ? 2.15 : 1.75);
+                camera.radius = r;
+                camera.beta = 1.32;
             }
         });
 
@@ -3769,27 +3786,32 @@ export default class DronComponent implements IScript {
             missionWpIdx = 0;
             flightVelX = 0;
             flightVelZ = 0;
+            visitedCheckpoints.clear();
+            outdoorEnv.resetCheckpoints();
             flightStartTime = performance.now();
-            flightTargetY = 5.5;
+            flightTargetY = 6.5;
 
             btnToggleMission.txt.text = "🗺️ Ruta Auto: OFF";
             btnToggleMission.rect.background = "#334155";
             btnToggleLidar.txt.text = isLidarActive ? "📡 LiDAR: ON" : "📡 LiDAR: OFF";
             btnToggleLidar.rect.background = isLidarActive ? "#0369a1" : "#334155";
             flightCamMode = "chase";
-            btnToggleCamMode.txt.text = "📷 Vista: 3ra";
+            btnToggleCamMode.txt.text = "📷 Cám: Seguir";
 
             if (aeroSystemRoot) aeroSystemRoot.setEnabled(isAeroVisible);
             thrustVectorMeshes.forEach(tv => tv.label.isVisible = isAeroVisible);
 
+            const idealRadius = isRacer ? 1.05 : (activePrototypeId === "agras_titan" ? 2.15 : 1.75);
+            camera.minZ = 0.05;
             camera.maxZ = 600.0;
-            camera.upperRadiusLimit = 48.0;
+            camera.upperRadiusLimit = 45.0;
             camera.lowerRadiusLimit = 0.55;
+            camera.lowerBetaLimit = 0.35;
             camera.upperBetaLimit = Math.PI / 2.02;
-            camera.setTarget(droneRoot.position.clone());
-            camera.radius = 3.0;
+            camera.target.copyFrom(droneRoot.position);
+            camera.radius = idealRadius;
             camera.alpha = -Math.PI / 2;
-            camera.beta = 1.18;
+            camera.beta = 1.32;
 
             flightHud.isVisible = true;
             showToastMessage("success", "🌍 Entorno exterior de pruebas cargado • Vuela con WASD o activa [🗺️ Ruta Auto].");
@@ -3820,9 +3842,11 @@ export default class DronComponent implements IScript {
             setWorkshopUIVisibility(true);
             updateLabelsVisibility();
 
+            camera.minZ = 0.005;
             camera.maxZ = 80.0;
             camera.lowerRadiusLimit = 0.38;
             camera.upperRadiusLimit = 3.2;
+            camera.lowerBetaLimit = 0.18;
             camera.upperBetaLimit = Math.PI / 2.05;
             camera.setTarget(new BABYLON.Vector3(-0.65, 0.14, 0.02));
             camera.radius = 2.35;
@@ -3917,7 +3941,15 @@ export default class DronComponent implements IScript {
         ui.addControl(btnRecenter);
 
         const resetCameraToDrone = () => {
-            if (!isIsolatedInspection && !isFlightMode) {
+            if (isFlightMode) {
+                const idealR = activePrototypeId === "drl_racer" ? 1.05 : (activePrototypeId === "agras_titan" ? 2.15 : 1.75);
+                camera.target.copyFrom(droneRoot.position);
+                camera.radius = idealR;
+                camera.alpha = -droneRoot.rotation.y - Math.PI / 2;
+                camera.beta = 1.32;
+                return;
+            }
+            if (!isIsolatedInspection) {
                 const isRacer = (activePrototypeId === "drl_racer");
                 const isMatrice = (activePrototypeId === "dji_matrice");
                 const isVtol = (activePrototypeId === "zipline_vtol");
@@ -4640,7 +4672,7 @@ export default class DronComponent implements IScript {
         // Bucle de renderizado continuo (Física de Vuelo, Giro de Hélices y Luces Estroboscópicas FAA)
         scene.onBeforeRenderObservable.add(() => {
             const now = performance.now();
-            const dt = scene.getEngine().getDeltaTime() / 1000;
+            const dt = Math.min(scene.getEngine().getDeltaTime() / 1000, 0.045);
 
             // 1. Destello estroboscópico doble FAA (cada 1200ms)
             const cycle = (now % 1200) / 1200;
@@ -4691,7 +4723,7 @@ export default class DronComponent implements IScript {
                     droneRoot.rotation.z = BABYLON.Scalar.Lerp(droneRoot.rotation.z, 0, dt * 4.0);
                     droneRoot.rotation.y = BABYLON.Scalar.Lerp(droneRoot.rotation.y, 0, dt * 3.0);
 
-                    camera.setTarget(BABYLON.Vector3.Lerp(camera.target, droneRoot.position, Math.min(dt * 5.0, 0.35)));
+                    BABYLON.Vector3.LerpToRef(camera.target, droneRoot.position, Math.min(dt * 6.0, 0.45), camera.target);
                     outdoorEnv.updateFrame(now, dt, droneRoot.position, false);
 
                     const distHome = Math.hypot(droneRoot.position.x, droneRoot.position.z - 0.02);
@@ -4750,10 +4782,10 @@ export default class DronComponent implements IScript {
                         const cruise = Math.min(maxCruiseSpeed * 0.72, horizDist * 1.1 + 1.5);
                         const dirX = horizDist > 0.05 ? dx / horizDist : 0;
                         const dirZ = horizDist > 0.05 ? dz / horizDist : 0;
-                        flightVelX = BABYLON.Scalar.Lerp(flightVelX, dirX * cruise, dt * 2.5);
-                        flightVelZ = BABYLON.Scalar.Lerp(flightVelZ, dirZ * cruise, dt * 2.5);
-                        flightTargetY = BABYLON.Scalar.Lerp(flightTargetY, wp.pos.y, dt * 1.4);
-                        targetPitch = 0.14;
+                        flightVelX = BABYLON.Scalar.Lerp(flightVelX, dirX * cruise, Math.min(dt * 2.5, 0.35));
+                        flightVelZ = BABYLON.Scalar.Lerp(flightVelZ, dirZ * cruise, Math.min(dt * 2.5, 0.35));
+                        flightTargetY = BABYLON.Scalar.Lerp(flightTargetY, wp.pos.y, Math.min(dt * 1.8, 0.35));
+                        targetPitch = 0.15;
                         targetRoll = BABYLON.Scalar.Clamp(-yawDiff * 0.25, -0.20, 0.20);
                     }
                 } else {
@@ -4768,13 +4800,13 @@ export default class DronComponent implements IScript {
 
                     const desiredVx = (fwdX * pitchInput + rightX * rollInput) * maxCruiseSpeed;
                     const desiredVz = (fwdZ * pitchInput + rightZ * rollInput) * maxCruiseSpeed;
-                    flightVelX = BABYLON.Scalar.Lerp(flightVelX, desiredVx, dt * 3.2);
-                    flightVelZ = BABYLON.Scalar.Lerp(flightVelZ, desiredVz, dt * 3.2);
+                    flightVelX = BABYLON.Scalar.Lerp(flightVelX, desiredVx, Math.min(dt * 3.2, 0.35));
+                    flightVelZ = BABYLON.Scalar.Lerp(flightVelZ, desiredVz, Math.min(dt * 3.2, 0.35));
                 }
 
                 // Inclinaciones físicas (Pitch y Roll) con amortiguación PID
-                droneRoot.rotation.x = BABYLON.Scalar.Lerp(droneRoot.rotation.x, targetPitch, dt * 5.0);
-                droneRoot.rotation.z = BABYLON.Scalar.Lerp(droneRoot.rotation.z, targetRoll, dt * 5.0);
+                droneRoot.rotation.x = BABYLON.Scalar.Lerp(droneRoot.rotation.x, targetPitch, Math.min(dt * 5.0, 0.45));
+                droneRoot.rotation.z = BABYLON.Scalar.Lerp(droneRoot.rotation.z, targetRoll, Math.min(dt * 5.0, 0.45));
 
                 // Desplazamiento sobre el valle (115m de radio)
                 droneRoot.position.x = BABYLON.Scalar.Clamp(droneRoot.position.x + flightVelX * dt, -112, 112);
@@ -4783,29 +4815,54 @@ export default class DronComponent implements IScript {
                 // Protección de colisión contra el terreno real del valle
                 const terrainBelow = outdoorEnv.getTerrainHeight(droneRoot.position.x, droneRoot.position.z);
                 const minSafeY = terrainBelow + restY + 0.5;
-                flightTargetY = BABYLON.Scalar.Clamp(flightTargetY, minSafeY, 68.0);
+                flightTargetY = BABYLON.Scalar.Clamp(flightTargetY, minSafeY, 55.0);
 
                 // Altitud y micro-turbulencia atmosférica realista
-                const turb = Math.sin(now * 0.0035) * 0.04 + Math.cos(now * 0.0022) * 0.02;
-                droneRoot.position.y = BABYLON.Scalar.Lerp(droneRoot.position.y, flightTargetY + turb, dt * 3.2);
+                const turb = Math.sin(now * 0.0035) * 0.035 + Math.cos(now * 0.0022) * 0.018;
+                droneRoot.position.y = BABYLON.Scalar.Lerp(droneRoot.position.y, flightTargetY + turb, Math.min(dt * 3.0, 0.35));
                 if (droneRoot.position.y < terrainBelow + restY + 0.15) {
                     droneRoot.position.y = terrainBelow + restY + 0.15;
                 }
 
+                // Detectar cruce de aros de inspección en el circuito aéreo
+                outdoorEnv.waypoints.forEach((wp, wi) => {
+                    if (!visitedCheckpoints.has(wi)) {
+                        const distToWp = BABYLON.Vector3.Distance(droneRoot.position, wp.pos);
+                        if (distToWp < 2.6) {
+                            visitedCheckpoints.add(wi);
+                            if (outdoorEnv.checkpointMats[wi]) {
+                                outdoorEnv.checkpointMats[wi].emissiveColor.set(0.1, 1.0, 0.4);
+                            }
+                            showToastMessage("success", `✓ Punto superado (${visitedCheckpoints.size}/${outdoorEnv.waypoints.length}): ${wp.label}`);
+                        }
+                    }
+                });
+
                 // Actualizar entorno exterior y haz escáner LiDAR sobre el terreno
                 outdoorEnv.updateFrame(now, dt, droneRoot.position, isLidarActive);
 
-                // Seguimiento suave de cámara (3ra Persona Orbital o FPV Gimbal)
+                // Seguimiento cinematográfico de cámara (manteniendo radius cerrado sin estirar)
                 if (flightCamMode === "fpv") {
                     const lookAhead = new BABYLON.Vector3(
-                        droneRoot.position.x + Math.sin(droneRoot.rotation.y) * 1.2,
-                        droneRoot.position.y - 0.15,
-                        droneRoot.position.z + Math.cos(droneRoot.rotation.y) * 1.2
+                        droneRoot.position.x + Math.sin(droneRoot.rotation.y) * 1.4,
+                        droneRoot.position.y - 0.12,
+                        droneRoot.position.z + Math.cos(droneRoot.rotation.y) * 1.4
                     );
-                    camera.setTarget(BABYLON.Vector3.Lerp(camera.target, lookAhead, Math.min(dt * 8.0, 0.6)));
-                    camera.alpha = BABYLON.Scalar.Lerp(camera.alpha, -droneRoot.rotation.y - Math.PI / 2, dt * 4.0);
+                    BABYLON.Vector3.LerpToRef(camera.target, lookAhead, Math.min(dt * 10.0, 0.65), camera.target);
+                    const targetAlpha = -droneRoot.rotation.y - Math.PI / 2;
+                    let aDiff = targetAlpha - camera.alpha;
+                    while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+                    while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+                    camera.alpha += aDiff * Math.min(dt * 5.0, 0.40);
                 } else {
-                    camera.setTarget(BABYLON.Vector3.Lerp(camera.target, droneRoot.position, Math.min(dt * 6.5, 0.45)));
+                    camera.target.copyFrom(droneRoot.position);
+                    if (flightCamMode === "chase" && !isFlightCamDragging) {
+                        const targetAlpha = -droneRoot.rotation.y - Math.PI / 2;
+                        let aDiff = targetAlpha - camera.alpha;
+                        while (aDiff > Math.PI) aDiff -= Math.PI * 2;
+                        while (aDiff < -Math.PI) aDiff += Math.PI * 2;
+                        camera.alpha += aDiff * Math.min(dt * 3.0, 0.25);
+                    }
                 }
 
                 // Actualización de Telemetría en el HUD en tiempo real
@@ -4855,7 +4912,11 @@ export default class DronComponent implements IScript {
         const dragPlane = BABYLON.Plane.FromPositionAndNormal(new BABYLON.Vector3(0, 0.025, 0), BABYLON.Vector3.Up());
 
         scene.onPointerDown = function (evt, pick) {
-            if (isIsolatedInspection || isFlightMode) return;
+            if (isFlightMode) {
+                isFlightCamDragging = true;
+                return;
+            }
+            if (isIsolatedInspection) return;
             if (evt.button === 0 && pick.hit && pick.pickedMesh) {
                 const m = pick.pickedMesh;
                 // Buscar entre TODAS las 32 piezas de la mesa de herramientas
@@ -4960,7 +5021,13 @@ export default class DronComponent implements IScript {
             const canvas = scene.getEngine().getRenderingCanvas();
             if (canvas) camera.attachControl(canvas, true);
 
-            if (isIsolatedInspection || isFlightMode) {
+            if (isFlightMode) {
+                isFlightCamDragging = false;
+                candidatePart = null;
+                isDragging = false;
+                return;
+            }
+            if (isIsolatedInspection) {
                 candidatePart = null;
                 isDragging = false;
                 return;
