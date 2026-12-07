@@ -2,6 +2,8 @@ import * as BABYLON from "@babylonjs/core";
 import * as GUI from "@babylonjs/gui";
 import { IScript } from "babylonjs-editor-tools";
 import { createOutdoorFlightEnvironment, OutdoorFlightSystem } from "./OutdoorFlightEnv";
+import { DronePhysicsEngine } from "./physics";
+import { buildRescueCanopyMesh, createSteamPlatformUI, SteamPlatformController } from "./SteamPlatformUI";
 
 /**
  * SIMULADOR DE INGENIERÍA Y TALLER DE ENSAMBLAJE 3D DE DRONES
@@ -915,6 +917,7 @@ export default class DronComponent implements IScript {
         let partsDrawer: GUI.Rectangle | null = null;
         let workbenchDossier: GUI.Rectangle | null = null;
         let camViewRow: GUI.StackPanel | null = null;
+        let steamCtrl: SteamPlatformController | null = null;
         let buildPartsDrawerCards = () => {};
         let updatePartsDrawer = () => {};
         let showWorkbenchDossier = (p: any) => {};
@@ -927,6 +930,7 @@ export default class DronComponent implements IScript {
             if (bottomBar) bottomBar.isVisible = visible;
             if (partsDrawer) partsDrawer.isVisible = visible;
             if (camViewRow) camViewRow.isVisible = visible;
+            if (steamCtrl) steamCtrl.setHudVisible(visible);
             if (!visible && workbenchDossier) workbenchDossier.isVisible = false;
         }
 
@@ -954,15 +958,20 @@ export default class DronComponent implements IScript {
         let keyState: { [key: string]: boolean } = {};
         let flightStartTime = 0;
 
-        // Entorno Exterior Realista de Pruebas de Vuelo (Bosque, Torres Alta Tensión, Skyline, LiDAR)
+        // Entorno Exterior Realista de Pruebas de Vuelo (Bosque, Torres Alta Tensión, Incendios, FLIR, LiDAR)
         const outdoorEnv: OutdoorFlightSystem = createOutdoorFlightEnvironment(scene, droneRoot);
+        const physicsEngine = new DronePhysicsEngine(droneRoot);
+        const rescueCanopyRoot = buildRescueCanopyMesh(scene, droneRoot);
+        let isRescueCanopyEquipped = false;
         let isLidarActive = false;
+        let isThermalActive = false;
+        let isSprayToggleActive = false;
         let isAutoMission = false;
         let missionWpIdx = 0;
         let flightCamMode: "chase" | "free" | "fpv" = "chase";
         let isFlightCamDragging = false;
-        let flightVelX = 0;
-        let flightVelZ = 0;
+        let flightScore = 5000;
+        let extinguishedFiresCount = 0;
         const visitedCheckpoints = new Set<number>();
 
         function registerShadowCasters(node: BABYLON.TransformNode) {
@@ -2175,6 +2184,16 @@ export default class DronComponent implements IScript {
             // Seleccionar las 8 piezas correspondientes al modelo activo
             PARTS = ALL_WORKSHOP_PARTS.filter((p: any) => p.droneId === protoType);
 
+            // Restaurar progreso autoguardado de ensamblaje si existe
+            if (steamCtrl && steamCtrl.steam.state.assembledPartKeys.length > 0) {
+                const savedSet = new Set(steamCtrl.steam.state.assembledPartKeys);
+                ALL_WORKSHOP_PARTS.forEach((p: any) => {
+                    if (savedSet.has(`${p.droneId}:${p.id}`)) {
+                        p.isAssembled = true;
+                    }
+                });
+            }
+
             // Mantener acopladas al dron las piezas ya armadas, y dejar el resto en la mesa de herramientas
             ALL_WORKSHOP_PARTS.forEach((p: any) => {
                 if (p.droneId === protoType && p.isAssembled) {
@@ -2529,8 +2548,23 @@ export default class DronComponent implements IScript {
                     updatePartsDrawer();
 
                     const assembledCount = PARTS.filter(p => p.isAssembled).length;
+                    if (steamCtrl) {
+                        const keys = ALL_WORKSHOP_PARTS.filter((p: any) => p.isAssembled).map((p: any) => `${p.droneId}:${p.id}`);
+                        steamCtrl.steam.saveAssemblyProgress(keys);
+                        steamCtrl.steam.emitObjetoColocado({
+                            droneId: activePrototypeId,
+                            partId: part.id,
+                            partName: part.name,
+                            assembledCount
+                        });
+                        if (assembledCount === PARTS.length) {
+                            steamCtrl.steam.completePhase("E", 100);
+                            steamCtrl.updatePhasePills();
+                        }
+                    }
+
                     if (assembledCount === PARTS.length && !isFlightMode) {
-                        showToastMessage("success", "🏆 ¡DRON 100% ENSAMBLADO! Certificación de vuelo aprobada.");
+                        showToastMessage("success", "🏆 ¡DRON 100% ENSAMBLADO! Certificación de vuelo aprobada (Fase E completada).");
                     }
                     if (onComplete) onComplete();
                 }
@@ -2553,6 +2587,10 @@ export default class DronComponent implements IScript {
                 p.isAssembled = false;
                 returnPartToBench(p);
             });
+            if (steamCtrl) {
+                const keys = ALL_WORKSHOP_PARTS.filter((p: any) => p.isAssembled).map((p: any) => `${p.droneId}:${p.id}`);
+                steamCtrl.steam.saveAssemblyProgress(keys);
+            }
             hl.removeAllMeshes();
             updateLabelsVisibility();
             updateHUD();
@@ -3451,11 +3489,32 @@ export default class DronComponent implements IScript {
         };
 
         // Botones superiores de acceso rápido de cámara (Centrar Dron / Mesa Herramientas / Vista General)
+        steamCtrl = createSteamPlatformUI(ui, showToastMessage);
+        if (steamCtrl.steam.state.rescueCanopyEquipped) {
+            isRescueCanopyEquipped = true;
+            rescueCanopyRoot.setEnabled(true);
+            physicsEngine.setRescueCanopy(true);
+        }
+
+        physicsEngine.onDamageCallback = (health, amount, reason) => {
+            if (steamCtrl) {
+                steamCtrl.showDebouncedAlert("dmg", "warn", `⚠️ ${reason} (-${Math.round(amount)}% integridad • Salud: ${Math.round(health)}%)`);
+            }
+            flightScore = Math.max(0, flightScore - Math.round(amount * 15));
+        };
+        physicsEngine.onForcedLandingCallback = (reason) => {
+            if (steamCtrl) {
+                steamCtrl.showDebouncedAlert("forced", "warn", `🚨 ${reason}`);
+            }
+            isAutoMission = false;
+            isLanding = true;
+        };
+
         camViewRow = new GUI.StackPanel();
         camViewRow.isVertical = false;
         camViewRow.horizontalAlignment = GUI.Control.HORIZONTAL_ALIGNMENT_CENTER;
         camViewRow.verticalAlignment = GUI.Control.VERTICAL_ALIGNMENT_TOP;
-        camViewRow.top = "12px";
+        camViewRow.top = "60px";
         camViewRow.height = "34px";
         ui.addControl(camViewRow);
 
@@ -3606,6 +3665,25 @@ export default class DronComponent implements IScript {
                 diagnosticModal.color = "#ff9900";
                 diagResult.text = `• Peso Total (TOW): ${pesoDron.toFixed(2)} kg | Empuje Máximo: ${empujeMax.toFixed(2)} kg\n• Ratio Thrust-to-Weight: ${twr.toFixed(2)}:1 (Mínimo recomendado: 1.80:1)\n\n❌ Consecuencia: El dron es demasiado pesado para sus motores/hélices. Se sobrecalentarán los ESC y perderá altura al acelerar contra ráfagas de viento.`;
             } else {
+                if (steamCtrl) {
+                    steamCtrl.steam.emitMatematicasIntento({
+                        droneId: activePrototypeId,
+                        twr: Number(twr.toFixed(2)),
+                        massKg: pesoDron,
+                        maxThrustKg: empujeMax,
+                        Ixx: physicsEngine.Ixx,
+                        Iyy: physicsEngine.Iyy,
+                        Izz: physicsEngine.Izz,
+                        passed: true
+                    });
+                    steamCtrl.steam.emitCienciaIntento({
+                        droneId: activePrototypeId,
+                        battery: batInfo,
+                        hoverCurrentA: corrienteHover,
+                        theveninRCellOhm: physicsEngine.rCellNominal,
+                        passed: true
+                    });
+                }
                 diagTitle.text = "✅ CERTIFICACIÓN DE VUELO: APROBADO (REALISMO 100%)";
                 diagTitle.color = "#00e5ff";
                 diagnosticModal.color = "#00e5ff";
@@ -3613,10 +3691,10 @@ export default class DronComponent implements IScript {
             }
         }
 
-        // ================= PANEL DE TELEMETRÍA DE VUELO EN VIVO (HUD EXTERIOR) =================
+        // ================= PANEL DE TELEMETRÍA DE VUELO EN VIVO 6-DOF (HUD EXTERIOR) =================
         const flightHud = new GUI.Rectangle("flightHud");
-        flightHud.width = "480px";
-        flightHud.height = "218px";
+        flightHud.width = "500px";
+        flightHud.height = "254px";
         flightHud.cornerRadius = 10;
         flightHud.thickness = 1.5;
         flightHud.color = "#00e5ff";
@@ -3629,59 +3707,65 @@ export default class DronComponent implements IScript {
         ui.addControl(flightHud);
 
         const txtFlightTitle = new GUI.TextBlock();
-        txtFlightTitle.text = "🛰️ SIMULADOR DE VUELO EXTERIOR • INSPECCIÓN & LIDAR";
+        txtFlightTitle.text = "🛰️ TELEMETRÍA 6-DOF NEWTON-EULER • MISIÓN FORESTAL";
         txtFlightTitle.color = "#00e5ff";
         txtFlightTitle.fontSize = 11.5;
         txtFlightTitle.fontStyle = "bold";
-        txtFlightTitle.top = "-88px";
+        txtFlightTitle.top = "-106px";
         flightHud.addControl(txtFlightTitle);
 
         const txtFlightAgl = new GUI.TextBlock();
-        txtFlightAgl.text = "AGL: 0.0 m | VEL: 0.0 km/h | DIST HOME: 0.0 m";
+        txtFlightAgl.text = "AGL: 0.0 m | VEL: 0.0 km/h | HOME: 0.0 m";
         txtFlightAgl.color = "#ffffff";
         txtFlightAgl.fontSize = 11;
         txtFlightAgl.fontStyle = "bold";
-        txtFlightAgl.top = "-62px";
+        txtFlightAgl.top = "-82px";
         flightHud.addControl(txtFlightAgl);
 
         const txtFlightThrust = new GUI.TextBlock();
-        txtFlightThrust.text = "EMPUJE TOTAL: 44.8 N (6,500 RPM)";
+        txtFlightThrust.text = "EMPUJE (b_eff): 0.0 N (0 RPM) | TÉRMICA: 0.0 m/s";
         txtFlightThrust.color = "#38bdf8";
         txtFlightThrust.fontSize = 10.5;
-        txtFlightThrust.top = "-39px";
+        txtFlightThrust.top = "-59px";
         flightHud.addControl(txtFlightThrust);
 
         const txtFlightBattery = new GUI.TextBlock();
-        txtFlightBattery.text = "BATERÍA: 25.2 V • 24 A | MODO: MANUAL";
+        txtFlightBattery.text = "THEVENIN: 25.2 V (100%) • 0 A • T_bat: 28°C";
         txtFlightBattery.color = "#4ade80";
         txtFlightBattery.fontSize = 10.5;
-        txtFlightBattery.top = "-17px";
+        txtFlightBattery.top = "-37px";
         flightHud.addControl(txtFlightBattery);
 
         const txtFlightAttitude = new GUI.TextBlock();
-        txtFlightAttitude.text = "ACTITUD: P: 0.0° | R: 0.0° | Y: 0.0°";
+        txtFlightAttitude.text = "SALUD: 100% | RETARDANTE: 100% | INCENDIOS: 0/3";
         txtFlightAttitude.color = "#facc15";
         txtFlightAttitude.fontSize = 10;
-        txtFlightAttitude.top = "4px";
+        txtFlightAttitude.top = "-16px";
         flightHud.addControl(txtFlightAttitude);
 
         const txtControlsHint = new GUI.TextBlock();
-        txtControlsHint.text = "⌨️ [W/S] Avanzar | [A/D] Lateral | [ESPACIO/C] Altura | [Q/E] Giro | [L] LiDAR";
+        txtControlsHint.text = "⌨️ [WASD] Vuelo | [ESP/C] Alt | [Q/E] Giro | [F] Retardante | [T] Térmica | [L] LiDAR";
         txtControlsHint.color = "#94a3b8";
-        txtControlsHint.fontSize = 9;
-        txtControlsHint.top = "26px";
+        txtControlsHint.fontSize = 8.8;
+        txtControlsHint.top = "6px";
         flightHud.addControl(txtControlsHint);
 
-        const flightBtnRow = new GUI.StackPanel();
-        flightBtnRow.isVertical = false;
-        flightBtnRow.height = "30px";
-        flightBtnRow.top = "56px";
-        flightHud.addControl(flightBtnRow);
+        const flightBtnRow1 = new GUI.StackPanel();
+        flightBtnRow1.isVertical = false;
+        flightBtnRow1.height = "28px";
+        flightBtnRow1.top = "36px";
+        flightHud.addControl(flightBtnRow1);
 
-        const makeFlightHudBtn = (txt: string, bg: string, border: string, w: string) => {
+        const flightBtnRow2 = new GUI.StackPanel();
+        flightBtnRow2.isVertical = false;
+        flightBtnRow2.height = "28px";
+        flightBtnRow2.top = "70px";
+        flightHud.addControl(flightBtnRow2);
+
+        const makeFlightHudBtn = (row: GUI.StackPanel, txt: string, bg: string, border: string, w: string) => {
             const b = new GUI.Rectangle();
             b.width = w;
-            b.height = "26px";
+            b.height = "25px";
             b.cornerRadius = 5;
             b.background = bg;
             b.color = border;
@@ -3692,18 +3776,23 @@ export default class DronComponent implements IScript {
             const bt = new GUI.TextBlock();
             bt.text = txt;
             bt.color = "#ffffff";
-            bt.fontSize = 9.5;
+            bt.fontSize = 9.2;
             bt.fontStyle = "bold";
             bt.isHitTestVisible = false;
             b.addControl(bt);
-            flightBtnRow.addControl(b);
+            row.addControl(b);
             return { rect: b, txt: bt };
         };
 
-        const btnToggleLidar = makeFlightHudBtn("📡 LiDAR: ON", "#0369a1", "#38bdf8", "105px");
-        const btnToggleMission = makeFlightHudBtn("🗺️ Ruta Auto: OFF", "#334155", "#f59e0b", "120px");
-        const btnToggleCamMode = makeFlightHudBtn("📷 Cám: Seguir", "#1e3a8a", "#60a5fa", "108px");
-        const btnLand = makeFlightHudBtn("🛬 Volver Taller", "#991b1b", "#fca5a5", "115px");
+        const btnToggleLidar = makeFlightHudBtn(flightBtnRow1, "📡 LiDAR: OFF", "#334155", "#38bdf8", "105px");
+        const btnToggleMission = makeFlightHudBtn(flightBtnRow1, "🗺️ Ruta Auto: OFF", "#334155", "#f59e0b", "122px");
+        const btnToggleCamMode = makeFlightHudBtn(flightBtnRow1, "📷 Cám: Seguir", "#1e3a8a", "#60a5fa", "112px");
+        const btnLand = makeFlightHudBtn(flightBtnRow1, "🛬 Volver Taller", "#991b1b", "#fca5a5", "115px");
+
+        const btnSpray = makeFlightHudBtn(flightBtnRow2, "💦 Retardante: OFF", "#334155", "#fb7185", "122px");
+        const btnThermal = makeFlightHudBtn(flightBtnRow2, "🌡️ Térmica: OFF", "#334155", "#c084fc", "115px");
+        const btnChart = makeFlightHudBtn(flightBtnRow2, "📈 Gráficas", "#0f766e", "#2dd4bf", "98px");
+        const btnRTL = makeFlightHudBtn(flightBtnRow2, "🏠 RTL Casa", "#b45309", "#fcd34d", "118px");
 
         btnToggleLidar.rect.onPointerClickObservable.add(() => {
             isLidarActive = !isLidarActive;
@@ -3718,9 +3807,13 @@ export default class DronComponent implements IScript {
                 missionWpIdx = 0;
                 isLidarActive = true;
                 outdoorEnv.setLidarEnabled(true);
+                physicsEngine.setFlightMode("WAYPOINT");
+                if (steamCtrl) steamCtrl.steam.emitProgramaEjecutado({ mode: "WAYPOINT", droneId: activePrototypeId });
                 btnToggleLidar.txt.text = "📡 LiDAR: ON";
                 btnToggleLidar.rect.background = "#0369a1";
-                showToastMessage("info", "🗺️ Autopiloto de inspección activado sobre bosque y torres de alta tensión.");
+                showToastMessage("info", "🗺️ Autopiloto PID (WAYPOINT) activado sobre bosque, incendios y torres.");
+            } else {
+                physicsEngine.setFlightMode("MANUAL");
             }
             btnToggleMission.txt.text = isAutoMission ? "🗺️ Ruta Auto: ON" : "🗺️ Ruta Auto: OFF";
             btnToggleMission.rect.background = isAutoMission ? "#b45309" : "#334155";
@@ -3744,6 +3837,32 @@ export default class DronComponent implements IScript {
             }
         });
 
+        btnSpray.rect.onPointerClickObservable.add(() => {
+            isSprayToggleActive = !isSprayToggleActive;
+            btnSpray.txt.text = isSprayToggleActive ? "💦 Retardante: ON" : "💦 Retardante: OFF";
+            btnSpray.rect.background = isSprayToggleActive ? "#be123c" : "#334155";
+        });
+
+        btnThermal.rect.onPointerClickObservable.add(() => {
+            isThermalActive = !isThermalActive;
+            outdoorEnv.setThermalMode(isThermalActive);
+            btnThermal.txt.text = isThermalActive ? "🌡️ Térmica: ON" : "🌡️ Térmica: OFF";
+            btnThermal.rect.background = isThermalActive ? "#7e22ce" : "#334155";
+        });
+
+        btnChart.rect.onPointerClickObservable.add(() => {
+            if (steamCtrl) steamCtrl.toggleChartPanel();
+        });
+
+        btnRTL.rect.onPointerClickObservable.add(() => {
+            isAutoMission = false;
+            btnToggleMission.txt.text = "🗺️ Ruta Auto: OFF";
+            btnToggleMission.rect.background = "#334155";
+            physicsEngine.setFlightMode("RTL");
+            if (steamCtrl) steamCtrl.steam.emitProgramaEjecutado({ mode: "RTL", droneId: activePrototypeId });
+            showToastMessage("info", "🏠 Retorno a Casa (RTL) activado hacia el helipuerto base.");
+        });
+
         btnLand.rect.onPointerClickObservable.add(() => landDrone());
 
         function startLiveFlight() {
@@ -3761,14 +3880,17 @@ export default class DronComponent implements IScript {
             refreshPropNodes();
 
             diagnosticModal.isVisible = false;
+            if (steamCtrl) steamCtrl.closeModal();
             setWorkshopUIVisibility(false);
             labelControls.forEach(l => l.rect.isVisible = false);
 
-            // Activar entorno realista exterior (terreno, bosque, torres alta tensión, skyline, niebla)
             workbenchRoot.setEnabled(false);
             outdoorEnv.setActive(true);
             outdoorEnv.setLidarEnabled(isLidarActive);
             outdoorEnv.setRouteVisible(true);
+            outdoorEnv.resetCheckpoints();
+            outdoorEnv.resetFires();
+            outdoorEnv.setThermalMode(false);
             studioKey.intensity = 0.12;
             studioFill.intensity = 0.08;
             studioRim.intensity = 0.08;
@@ -3777,17 +3899,25 @@ export default class DronComponent implements IScript {
             const isMatrice = (activePrototypeId === "dji_matrice");
             const isVtol = (activePrototypeId === "zipline_vtol");
             const restY = isRacer ? 0.045 : (isMatrice ? 0.235 : (isVtol ? 0.065 : 0.310));
-            droneRoot.position.set(0, restY + 0.04, 0.02);
+            const startPos = new BABYLON.Vector3(0, restY + 0.04, 0.02);
+            droneRoot.position.copyFrom(startPos);
             droneRoot.rotation.set(0, 0, 0);
+
+            physicsEngine.setDroneProfile(activePrototypeId);
+            physicsEngine.setRescueCanopy(isRescueCanopyEquipped);
+            physicsEngine.resetForFlight(startPos);
+            physicsEngine.setFlightMode("MANUAL");
+            physicsEngine.targetAltitude = 6.5;
 
             isFlightMode = true;
             isLanding = false;
             isAutoMission = false;
+            isThermalActive = false;
+            isSprayToggleActive = false;
             missionWpIdx = 0;
-            flightVelX = 0;
-            flightVelZ = 0;
+            flightScore = 5000;
+            extinguishedFiresCount = 0;
             visitedCheckpoints.clear();
-            outdoorEnv.resetCheckpoints();
             flightStartTime = performance.now();
             flightTargetY = 6.5;
 
@@ -3795,6 +3925,10 @@ export default class DronComponent implements IScript {
             btnToggleMission.rect.background = "#334155";
             btnToggleLidar.txt.text = isLidarActive ? "📡 LiDAR: ON" : "📡 LiDAR: OFF";
             btnToggleLidar.rect.background = isLidarActive ? "#0369a1" : "#334155";
+            btnSpray.txt.text = "💦 Retardante: OFF";
+            btnSpray.rect.background = "#334155";
+            btnThermal.txt.text = "🌡️ Térmica: OFF";
+            btnThermal.rect.background = "#334155";
             flightCamMode = "chase";
             btnToggleCamMode.txt.text = "📷 Cám: Seguir";
 
@@ -3814,7 +3948,10 @@ export default class DronComponent implements IScript {
             camera.beta = 1.32;
 
             flightHud.isVisible = true;
-            showToastMessage("success", "🌍 Entorno exterior de pruebas cargado • Vuela con WASD o activa [🗺️ Ruta Auto].");
+            if (steamCtrl) {
+                steamCtrl.steam.emitProgramaEjecutado({ action: "takeoff", droneId: activePrototypeId });
+            }
+            showToastMessage("success", "🌍 Entorno exterior 6-DOF cargado • Usa WASD, [F] Retardante, [T] Térmica o [🗺️ Ruta Auto].");
         }
 
         function exitFlightToWorkshop() {
@@ -3823,20 +3960,42 @@ export default class DronComponent implements IScript {
             const isVtol = (activePrototypeId === "zipline_vtol");
             const restY = isRacer ? 0.045 : (isMatrice ? 0.235 : (isVtol ? 0.065 : 0.310));
 
+            const durationSec = Math.max(1, Math.round((performance.now() - flightStartTime) / 1000));
+            if (steamCtrl) {
+                steamCtrl.setChartVisible(false);
+                steamCtrl.steam.saveFlightLog({
+                    flightId: `FLT-${Date.now()}`,
+                    droneModel: activePrototypeId,
+                    date: new Date().toISOString(),
+                    durationSeconds: durationSec,
+                    finalHealth: Math.round(physicsEngine.health),
+                    score: flightScore + extinguishedFiresCount * 500 + visitedCheckpoints.size * 150,
+                    firesExtinguished: extinguishedFiresCount,
+                    waypointsVisited: visitedCheckpoints.size,
+                    success: extinguishedFiresCount > 0 || visitedCheckpoints.size >= 2 || durationSec >= 5
+                });
+                if (extinguishedFiresCount > 0 || visitedCheckpoints.size >= 2) {
+                    steamCtrl.steam.completePhase("T", 100);
+                    steamCtrl.updatePhasePills();
+                }
+            }
+
+            outdoorEnv.setThermalMode(false);
+            outdoorEnv.setSpraying(false);
             outdoorEnv.setActive(false);
             workbenchRoot.setEnabled(true);
             studioKey.intensity = 1.1;
             studioFill.intensity = 0.65;
             studioRim.intensity = 0.65;
 
+            physicsEngine.disarm();
+            droneRoot.rotationQuaternion = null;
             droneRoot.position.set(0, restY, 0.02);
             droneRoot.rotation.set(0, 0, 0);
             isFlightMode = false;
             isLanding = false;
             isAutoMission = false;
             propSpinSpeed = 0;
-            flightVelX = 0;
-            flightVelZ = 0;
 
             flightHud.isVisible = false;
             setWorkshopUIVisibility(true);
@@ -3855,6 +4014,7 @@ export default class DronComponent implements IScript {
         function landDrone() {
             if (!isFlightMode || isLanding) return;
             isAutoMission = false;
+            physicsEngine.setFlightMode("RTL");
             isLanding = true;
         }
 
@@ -4568,7 +4728,7 @@ export default class DronComponent implements IScript {
 
         // Barra inferior de mandos (diseño moderno Liftoff sin botón paso a paso)
         bottomBar = new GUI.Rectangle("bottomBar");
-        bottomBar.width = "860px";
+        bottomBar.width = "1000px";
         bottomBar.height = "52px";
         bottomBar.cornerRadius = 8;
         bottomBar.thickness = 1;
@@ -4603,13 +4763,32 @@ export default class DronComponent implements IScript {
             return { rect: btn, text: t };
         }
 
-        const btnToggleCatalog = makeBtn("📦 Catálogo Piezas", "#0284c7", "-330px", "135px");
+        const btnToggleCatalog = makeBtn("📦 Catálogo Piezas", "#0284c7", "-400px", "130px");
         // El botón 'Armar 100%' fue eliminado según la instrucción del usuario.
-        const btnFlight = makeBtn("🚀 Probar Vuelo", "#15803d", "-180px", "125px");
-        const btnDiag = makeBtn("🧪 Diagnóstico", "#b45309", "-35px", "125px");
-        const btnIsolate = makeBtn("🔍 Ficha Técnica", "#1d4ed8", "105px", "125px");
-        const btnReset = makeBtn("↩ Desarmar a Mesa", "#991b1b", "245px", "135px");
-        const btnShuffle = makeBtn("🎲 Mezclar Mesa", "#7c3aed", "385px", "125px");
+        const btnFlight = makeBtn("🚀 Probar Vuelo", "#15803d", "-262px", "120px");
+        const btnDiag = makeBtn("🧪 Diagnóstico", "#b45309", "-134px", "116px");
+        const btnIsolate = makeBtn("🔍 Ficha Técnica", "#1d4ed8", "-8px", "118px");
+        const btnCanopy = makeBtn("🟧 Carcasa Fase A", "#ea580c", "122px", "124px");
+        const btnReset = makeBtn("↩ Desarmar Mesa", "#991b1b", "256px", "126px");
+        const btnShuffle = makeBtn("🎲 Mezclar Mesa", "#7c3aed", "388px", "118px");
+
+        btnCanopy.rect.onPointerClickObservable.add(() => {
+            isRescueCanopyEquipped = !isRescueCanopyEquipped;
+            rescueCanopyRoot.setEnabled(isRescueCanopyEquipped);
+            physicsEngine.setRescueCanopy(isRescueCanopyEquipped);
+            btnCanopy.text.text = isRescueCanopyEquipped ? "✅ Carcasa Naranja" : "🟧 Carcasa Fase A";
+            if (steamCtrl) {
+                steamCtrl.steam.state.rescueCanopyEquipped = isRescueCanopyEquipped;
+                if (isRescueCanopyEquipped) {
+                    steamCtrl.steam.completePhase("A", 100);
+                    steamCtrl.updatePhasePills();
+                    showToastMessage("success", "🟧 Carcasa de Rescate PBR (#FF3D00) equipada • Arrastre Cx reducido a 0.12 (Fase A completada).");
+                } else {
+                    steamCtrl.steam.saveState();
+                    showToastMessage("info", "Carcasa de Rescate desmontada (Cx = 0.42).");
+                }
+            }
+        });
 
         btnToggleCatalog.rect.onPointerClickObservable.add(() => {
             if (partsDrawer) {
@@ -4663,6 +4842,12 @@ export default class DronComponent implements IScript {
                     btnToggleLidar.txt.text = isLidarActive ? "📡 LiDAR: ON" : "📡 LiDAR: OFF";
                     btnToggleLidar.rect.background = isLidarActive ? "#0369a1" : "#334155";
                 }
+                if (isFlightMode && key === "t") {
+                    isThermalActive = !isThermalActive;
+                    outdoorEnv.setThermalMode(isThermalActive);
+                    btnThermal.txt.text = isThermalActive ? "🌡️ Térmica: ON" : "🌡️ Térmica: OFF";
+                    btnThermal.rect.background = isThermalActive ? "#7e22ce" : "#334155";
+                }
             } else if (kbInfo.type === BABYLON.KeyboardEventTypes.KEYUP) {
                 keyState[key] = false;
                 if (code) keyState[code] = false;
@@ -4714,26 +4899,20 @@ export default class DronComponent implements IScript {
                 const restY = isRacer ? 0.045 : (isMatrice ? 0.235 : (isVtol ? 0.065 : 0.310));
 
                 if (isLanding) {
-                    // Retorno rápido al helipuerto base y aterrizaje suave
-                    droneRoot.position.x = BABYLON.Scalar.Lerp(droneRoot.position.x, 0, Math.min(dt * 3.2, 0.25));
-                    droneRoot.position.z = BABYLON.Scalar.Lerp(droneRoot.position.z, 0.02, Math.min(dt * 3.2, 0.25));
-                    droneRoot.position.y = BABYLON.Scalar.Lerp(droneRoot.position.y, restY, Math.min(dt * 2.6, 0.20));
-
-                    droneRoot.rotation.x = BABYLON.Scalar.Lerp(droneRoot.rotation.x, 0, dt * 4.0);
-                    droneRoot.rotation.z = BABYLON.Scalar.Lerp(droneRoot.rotation.z, 0, dt * 4.0);
-                    droneRoot.rotation.y = BABYLON.Scalar.Lerp(droneRoot.rotation.y, 0, dt * 3.0);
-
+                    physicsEngine.setFlightMode("RTL");
+                    physicsEngine.isSpraying = false;
+                    physicsEngine.update(dt, outdoorEnv.getTerrainHeight, outdoorEnv.fireHotspots, outdoorEnv.colliders);
                     BABYLON.Vector3.LerpToRef(camera.target, droneRoot.position, Math.min(dt * 6.0, 0.45), camera.target);
-                    outdoorEnv.updateFrame(now, dt, droneRoot.position, false);
+                    outdoorEnv.updateFrame(now, dt, droneRoot.position, false, false);
 
                     const distHome = Math.hypot(droneRoot.position.x, droneRoot.position.z - 0.02);
-                    if (distHome < 0.35 && Math.abs(droneRoot.position.y - restY) < 0.08 && propSpinSpeed < 0.08) {
+                    if (distHome < 1.6 && Math.abs(droneRoot.position.y - restY) < 0.35) {
                         exitFlightToWorkshop();
                     }
                     return;
                 }
 
-                // Lectura de controles manuales (WASD, Espacio, C, QE)
+                // Lectura de controles manuales (WASD, Espacio, C, QE, F retardante)
                 let throttleInput = 0;
                 if (keyState[" "] || keyState["space"]) throttleInput += 1;
                 if (keyState["c"] || keyState["shift"] || keyState["shiftleft"]) throttleInput -= 1;
@@ -4751,84 +4930,57 @@ export default class DronComponent implements IScript {
                 if (keyState["q"]) yawInput -= 1;
 
                 const hasManualInput = (throttleInput !== 0 || pitchInput !== 0 || rollInput !== 0 || yawInput !== 0);
-                if (hasManualInput && isAutoMission) {
+                if (hasManualInput && (isAutoMission || physicsEngine.flightMode === "RTL")) {
                     isAutoMission = false;
+                    physicsEngine.setFlightMode("MANUAL");
                     btnToggleMission.txt.text = "🗺️ Ruta Auto: OFF";
                     btnToggleMission.rect.background = "#334155";
                 }
 
-                const maxCruiseSpeed = isRacer ? 15.0 : (isMatrice ? 10.5 : (isVtol ? 17.5 : 8.5));
-                let targetPitch = pitchInput * 0.22;
-                let targetRoll = rollInput * -0.22;
-                let activeWpLabel = "MANUAL";
+                physicsEngine.inputThrottle = throttleInput;
+                physicsEngine.inputPitch = pitchInput;
+                physicsEngine.inputRoll = rollInput;
+                physicsEngine.inputYaw = yawInput;
 
+                const wantSpray = Boolean((keyState["f"] || isSprayToggleActive) && physicsEngine.retardantLevel > 0.01);
+                physicsEngine.isSpraying = wantSpray;
+
+                let activeWpLabel = physicsEngine.flightMode;
                 if (isAutoMission && outdoorEnv.waypoints.length > 0) {
                     const wp = outdoorEnv.waypoints[missionWpIdx];
                     activeWpLabel = wp.label;
-                    const dx = wp.pos.x - droneRoot.position.x;
-                    const dy = wp.pos.y - droneRoot.position.y;
-                    const dz = wp.pos.z - droneRoot.position.z;
-                    const horizDist = Math.hypot(dx, dz);
-
-                    if (horizDist < 1.6 && Math.abs(dy) < 1.0) {
+                    physicsEngine.setFlightMode("WAYPOINT");
+                    physicsEngine.targetPosition.copyFrom(wp.pos);
+                    physicsEngine.targetAltitude = wp.pos.y;
+                    const distToWp = BABYLON.Vector3.Distance(physicsEngine.position, wp.pos);
+                    if (distToWp < 2.2) {
                         missionWpIdx = (missionWpIdx + 1) % outdoorEnv.waypoints.length;
-                    } else {
-                        const desiredYaw = Math.atan2(dx, dz);
-                        let yawDiff = desiredYaw - droneRoot.rotation.y;
-                        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-                        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-                        droneRoot.rotation.y += BABYLON.Scalar.Clamp(yawDiff, -1.8 * dt, 1.8 * dt);
-
-                        const cruise = Math.min(maxCruiseSpeed * 0.72, horizDist * 1.1 + 1.5);
-                        const dirX = horizDist > 0.05 ? dx / horizDist : 0;
-                        const dirZ = horizDist > 0.05 ? dz / horizDist : 0;
-                        flightVelX = BABYLON.Scalar.Lerp(flightVelX, dirX * cruise, Math.min(dt * 2.5, 0.35));
-                        flightVelZ = BABYLON.Scalar.Lerp(flightVelZ, dirZ * cruise, Math.min(dt * 2.5, 0.35));
-                        flightTargetY = BABYLON.Scalar.Lerp(flightTargetY, wp.pos.y, Math.min(dt * 1.8, 0.35));
-                        targetPitch = 0.15;
-                        targetRoll = BABYLON.Scalar.Clamp(-yawDiff * 0.25, -0.20, 0.20);
                     }
-                } else {
-                    flightTargetY += throttleInput * 5.5 * dt;
-                    droneRoot.rotation.y += yawInput * 1.75 * dt;
-
-                    const yaw = droneRoot.rotation.y;
-                    const fwdX = Math.sin(yaw);
-                    const fwdZ = Math.cos(yaw);
-                    const rightX = Math.cos(yaw);
-                    const rightZ = -Math.sin(yaw);
-
-                    const desiredVx = (fwdX * pitchInput + rightX * rollInput) * maxCruiseSpeed;
-                    const desiredVz = (fwdZ * pitchInput + rightZ * rollInput) * maxCruiseSpeed;
-                    flightVelX = BABYLON.Scalar.Lerp(flightVelX, desiredVx, Math.min(dt * 3.2, 0.35));
-                    flightVelZ = BABYLON.Scalar.Lerp(flightVelZ, desiredVz, Math.min(dt * 3.2, 0.35));
+                    // Activar descarga automática de retardante al pasar sobre focos de incendio en Ruta Auto
+                    for (const hs of outdoorEnv.fireHotspots) {
+                        if (!hs.extinguished && Math.hypot(physicsEngine.position.x - hs.position.x, physicsEngine.position.z - hs.position.z) < 9.5) {
+                            physicsEngine.isSpraying = physicsEngine.retardantLevel > 0.01;
+                            break;
+                        }
+                    }
                 }
 
-                // Inclinaciones físicas (Pitch y Roll) con amortiguación PID
-                droneRoot.rotation.x = BABYLON.Scalar.Lerp(droneRoot.rotation.x, targetPitch, Math.min(dt * 5.0, 0.45));
-                droneRoot.rotation.z = BABYLON.Scalar.Lerp(droneRoot.rotation.z, targetRoll, Math.min(dt * 5.0, 0.45));
+                // Actualizar motor físico 6-DOF Newton-Euler + Batería Thevenin + Colisiones árboles/terreno
+                physicsEngine.update(dt, outdoorEnv.getTerrainHeight, outdoorEnv.fireHotspots, outdoorEnv.colliders);
 
-                // Desplazamiento sobre el valle (115m de radio)
-                droneRoot.position.x = BABYLON.Scalar.Clamp(droneRoot.position.x + flightVelX * dt, -112, 112);
-                droneRoot.position.z = BABYLON.Scalar.Clamp(droneRoot.position.z + flightVelZ * dt, -112, 112);
-
-                // Protección de colisión contra el terreno real del valle
-                const terrainBelow = outdoorEnv.getTerrainHeight(droneRoot.position.x, droneRoot.position.z);
-                const minSafeY = terrainBelow + restY + 0.5;
-                flightTargetY = BABYLON.Scalar.Clamp(flightTargetY, minSafeY, 55.0);
-
-                // Altitud y micro-turbulencia atmosférica realista
-                const turb = Math.sin(now * 0.0035) * 0.035 + Math.cos(now * 0.0022) * 0.018;
-                droneRoot.position.y = BABYLON.Scalar.Lerp(droneRoot.position.y, flightTargetY + turb, Math.min(dt * 3.0, 0.35));
-                if (droneRoot.position.y < terrainBelow + restY + 0.15) {
-                    droneRoot.position.y = terrainBelow + restY + 0.15;
+                // Actualizar entorno exterior, propagación/extinción de incendios y haz LiDAR
+                const fireRes = outdoorEnv.updateFrame(now, dt, droneRoot.position, isLidarActive, physicsEngine.isSpraying);
+                extinguishedFiresCount = fireRes.extinguishedCount;
+                if (fireRes.newlyExtinguished > 0) {
+                    flightScore += 600 * fireRes.newlyExtinguished;
+                    showToastMessage("success", `💦 ¡Foco de incendio extinguido! (${extinguishedFiresCount}/${outdoorEnv.fireHotspots.length})`);
                 }
 
                 // Detectar cruce de aros de inspección en el circuito aéreo
                 outdoorEnv.waypoints.forEach((wp, wi) => {
                     if (!visitedCheckpoints.has(wi)) {
                         const distToWp = BABYLON.Vector3.Distance(droneRoot.position, wp.pos);
-                        if (distToWp < 2.6) {
+                        if (distToWp < 2.8) {
                             visitedCheckpoints.add(wi);
                             if (outdoorEnv.checkpointMats[wi]) {
                                 outdoorEnv.checkpointMats[wi].emissiveColor.set(0.1, 1.0, 0.4);
@@ -4838,18 +4990,15 @@ export default class DronComponent implements IScript {
                     }
                 });
 
-                // Actualizar entorno exterior y haz escáner LiDAR sobre el terreno
-                outdoorEnv.updateFrame(now, dt, droneRoot.position, isLidarActive);
-
                 // Seguimiento cinematográfico de cámara (manteniendo radius cerrado sin estirar)
                 if (flightCamMode === "fpv") {
                     const lookAhead = new BABYLON.Vector3(
-                        droneRoot.position.x + Math.sin(droneRoot.rotation.y) * 1.4,
+                        droneRoot.position.x + Math.sin(physicsEngine.yaw) * 1.4,
                         droneRoot.position.y - 0.12,
-                        droneRoot.position.z + Math.cos(droneRoot.rotation.y) * 1.4
+                        droneRoot.position.z + Math.cos(physicsEngine.yaw) * 1.4
                     );
                     BABYLON.Vector3.LerpToRef(camera.target, lookAhead, Math.min(dt * 10.0, 0.65), camera.target);
-                    const targetAlpha = -droneRoot.rotation.y - Math.PI / 2;
+                    const targetAlpha = -physicsEngine.yaw - Math.PI / 2;
                     let aDiff = targetAlpha - camera.alpha;
                     while (aDiff > Math.PI) aDiff -= Math.PI * 2;
                     while (aDiff < -Math.PI) aDiff += Math.PI * 2;
@@ -4857,7 +5006,7 @@ export default class DronComponent implements IScript {
                 } else {
                     camera.target.copyFrom(droneRoot.position);
                     if (flightCamMode === "chase" && !isFlightCamDragging) {
-                        const targetAlpha = -droneRoot.rotation.y - Math.PI / 2;
+                        const targetAlpha = -physicsEngine.yaw - Math.PI / 2;
                         let aDiff = targetAlpha - camera.alpha;
                         while (aDiff > Math.PI) aDiff -= Math.PI * 2;
                         while (aDiff < -Math.PI) aDiff += Math.PI * 2;
@@ -4865,34 +5014,27 @@ export default class DronComponent implements IScript {
                     }
                 }
 
-                // Actualización de Telemetría en el HUD en tiempo real
+                // Telemetría 6-DOF real usando effectiveB y modelo Thevenin
+                const tel = physicsEngine.getTelemetry();
+                const terrainBelow = outdoorEnv.getTerrainHeight(droneRoot.position.x, droneRoot.position.z);
                 const agl = Math.max(0, droneRoot.position.y - terrainBelow - restY);
-                const groundSpeedKmh = Math.hypot(flightVelX, flightVelZ) * 3.6;
                 const distFromHome = Math.hypot(droneRoot.position.x, droneRoot.position.z);
+                const avgRpm = tel.rotorRpm.length > 0 ? Math.round(tel.rotorRpm.reduce((a, b) => a + b, 0) / tel.rotorRpm.length) : 0;
 
-                const baseThrust = isRacer ? 7.4 : (isMatrice ? 63.5 : (isVtol ? 47.1 : 181.5));
-                const dynThrust = baseThrust + (throttleInput * (baseThrust * 0.35)) + (groundSpeedKmh > 2 ? (baseThrust * 0.10) : 0);
-                const dynRPM = isRacer 
-                    ? Math.round(18000 + (throttleInput * 5000) + groundSpeedKmh * 60 + Math.sin(now * 0.01) * 120) 
-                    : (isMatrice 
-                        ? Math.round(4800 + (throttleInput * 1200) + groundSpeedKmh * 25 + Math.sin(now * 0.01) * 50) 
-                        : (isVtol 
-                            ? Math.round(6500 + (throttleInput * 1500) + groundSpeedKmh * 30 + Math.sin(now * 0.01) * 60) 
-                            : Math.round(3100 + (throttleInput * 900) + groundSpeedKmh * 20 + Math.sin(now * 0.01) * 40)));
-                const maxVolts = isRacer ? 25.2 : (isMatrice ? 50.4 : (isVtol ? 44.4 : 58.8));
-                const battVolts = Math.max(maxVolts * 0.82, maxVolts - (elapsedFlightSec * 0.025) - (throttleInput > 0 ? 0.45 : 0));
-                const dynAmps = isRacer 
-                    ? Math.round(22.0 + (throttleInput * 25.0) + groundSpeedKmh * 0.4) 
-                    : (isMatrice 
-                        ? Math.round(48.0 + (throttleInput * 35.0) + groundSpeedKmh * 0.8) 
-                        : (isVtol 
-                            ? Math.round(32.0 + (throttleInput * 28.0) + groundSpeedKmh * 0.6) 
-                            : Math.round(110.0 + (throttleInput * 75.0) + groundSpeedKmh * 1.2)));
+                if (steamCtrl) {
+                    steamCtrl.pushTelemetrySample({ ...tel, altitude: agl });
+                    if (tel.soc < 20) {
+                        steamCtrl.showDebouncedAlert("low_bat", "warn", `🔋 Batería LiPo Thevenin baja (${tel.soc.toFixed(0)}%) — Regresa a base (RTL)`);
+                    }
+                    if (tel.ambientTemp > 75) {
+                        steamCtrl.showDebouncedAlert("high_temp", "warn", `🔥 Alerta térmica (${tel.ambientTemp.toFixed(0)}°C) — Rarefacción reduce b_eff`);
+                    }
+                }
 
-                txtFlightAgl.text = `AGL: ${agl.toFixed(1)} m | VEL: ${groundSpeedKmh.toFixed(1)} km/h | HOME: ${distFromHome.toFixed(1)} m`;
-                txtFlightThrust.text = `EMPUJE: ${dynThrust.toFixed(1)} N (${dynRPM} RPM) | ASL: ${droneRoot.position.y.toFixed(1)} m`;
-                txtFlightBattery.text = `BATERÍA: ${battVolts.toFixed(1)}V • ${dynAmps}A | ${isAutoMission ? activeWpLabel : "VUELO MANUAL"}`;
-                txtFlightAttitude.text = `P: ${(droneRoot.rotation.x * 57.3).toFixed(1)}° | R: ${(droneRoot.rotation.z * 57.3).toFixed(1)}° | Y: ${((droneRoot.rotation.y * 57.3) % 360).toFixed(1)}° | LIDAR: ${isLidarActive ? "ACTIVO" : "OFF"}`;
+                txtFlightAgl.text = `AGL: ${agl.toFixed(1)} m | VEL: ${tel.speedKmh.toFixed(1)} km/h | HOME: ${distFromHome.toFixed(1)} m | ASL: ${tel.asl.toFixed(1)} m`;
+                txtFlightThrust.text = `EMPUJE (b_eff): ${tel.totalThrust.toFixed(1)} N (${avgRpm} RPM) | TÉRMICA: ${tel.thermalUpdraft.toFixed(1)} m/s`;
+                txtFlightBattery.text = `THEVENIN: ${tel.voltage.toFixed(1)}V (${tel.soc.toFixed(0)}%) • ${tel.current.toFixed(1)}A • T: ${tel.batteryTemp.toFixed(0)}°C | ${isAutoMission ? activeWpLabel : tel.flightMode}`;
+                txtFlightAttitude.text = `SALUD: ${tel.health}% | RETARDANTE: ${tel.retardant.toFixed(0)}% | INCENDIOS: ${extinguishedFiresCount}/${outdoorEnv.fireHotspots.length} | T_amb: ${tel.ambientTemp.toFixed(0)}°C`;
 
                 // Escalar dinámicamente los vectores de empuje según el acelerador
                 thrustVectorMeshes.forEach((tv) => {

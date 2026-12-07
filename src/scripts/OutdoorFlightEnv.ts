@@ -1,4 +1,5 @@
 import * as BABYLON from "@babylonjs/core";
+import type { ObstacleCollider, FireHotspotState } from "./physics";
 
 export interface WaypointNode {
     pos: BABYLON.Vector3;
@@ -16,12 +17,23 @@ export interface OutdoorFlightSystem {
     waypoints: WaypointNode[];
     checkpointRings: BABYLON.Mesh[];
     checkpointMats: BABYLON.StandardMaterial[];
+    colliders: ObstacleCollider[];
+    fireHotspots: FireHotspotState[];
     getTerrainHeight: (x: number, z: number) => number;
     setActive: (active: boolean) => void;
     setLidarEnabled: (enabled: boolean) => void;
     setRouteVisible: (visible: boolean) => void;
+    setThermalMode: (enabled: boolean) => void;
+    setSpraying: (spraying: boolean) => void;
     resetCheckpoints: () => void;
-    updateFrame: (nowMs: number, dt: number, dronePos: BABYLON.Vector3, lidarOn: boolean) => void;
+    resetFires: () => void;
+    updateFrame: (
+        nowMs: number,
+        dt: number,
+        dronePos: BABYLON.Vector3,
+        lidarOn: boolean,
+        spraying?: boolean
+    ) => { newlyExtinguished: number; extinguishedCount: number };
 }
 
 /**
@@ -38,7 +50,6 @@ function seededRand(seed: number): () => number {
 
 /**
  * Standard GLSL-style smoothstep(edge0, edge1, x) clamped strictly to [0, 1].
- * Note: BABYLON.Scalar.SmoothStep(from, to, tx) expects tx in [0,1], NOT world distances!
  */
 function smoothstep(edge0: number, edge1: number, x: number): number {
     if (edge1 === edge0) return x >= edge1 ? 1 : 0;
@@ -48,48 +59,48 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 
 /**
  * Computes continuous terrain elevation (meters) across the 280m x 280m flight proving ground.
- * Preserves a flat landing plateau around (0, 0) and gentle access corridor along the powerline route.
  */
 export function getOutdoorTerrainHeight(x: number, z: number): number {
     const distFromHome = Math.hypot(x, z);
-    // Smoothly blend from flat helipad clearing (radius 10m) into rolling hills
     const padBlend = smoothstep(10.0, 28.0, distFromHome);
 
-    // Multi-octave organic hills & valley ridges
     const ridge1 = Math.sin(x * 0.030 + 0.4) * Math.cos(z * 0.026 - 0.3) * 6.5;
     const ridge2 = Math.sin(x * 0.065 - z * 0.050) * 2.8;
     const ridge3 = Math.cos(x * 0.12 + z * 0.10) * 0.85;
 
-    // Gentle valley trough running East-West around z = 24m for the transmission line corridor
     const valleyDist = Math.abs(z - (24 + Math.sin(x * 0.024) * 5.0));
     const valleyDip = Math.exp(-(valleyDist * valleyDist) / 420) * 3.2;
 
-    // Scenic lake basin on the south-east side (x ≈ 34, z ≈ -26)
     const lakeDist = Math.hypot(x - 36, z + 26);
     const lakeDip = (1 - smoothstep(8.0, 24.0, lakeDist)) * 3.6;
 
-    // Outer mountain foothills near perimeter (r > 70m), capped smoothly
     const outerRise = Math.min(18.0, Math.max(0, (distFromHome - 68) * 0.16));
 
     const rawHeight = 2.8 + ridge1 + ridge2 + ridge3 - valleyDip - lakeDip + outerRise;
     return Math.max(-2.2, rawHeight * padBlend - lakeDip * padBlend * 0.5);
 }
 
-/**
- * Returns X coordinate of the winding gravel access road for a given Z coordinate.
- */
 function getRoadCenterX(z: number): number {
     return -5.5 + Math.sin(z * 0.042) * 7.0 + Math.cos(z * 0.020) * 2.8;
 }
 
 /**
- * Builds the photorealistic outdoor flight-test environment inspired by industrial drone inspection:
- * - 280m x 280m contoured mountain-valley terrain with forest, scenic lake, gravel road, and helipad
- * - 550+ ThinInstance conifer & broadleaf trees with bright foliage variation
- * - 4 high-voltage steel lattice transmission towers with catenary power cables
- * - Distant misty city skyline & mountain ridge silhouette
- * - Translucent volumetric LiDAR scanning beam + 3D inspection waypoint route & fly-through rings
+ * Generates an offline soft-circle radial glow texture for fire, smoke, and retardant particles.
  */
+function createOfflineParticleTexture(scene: BABYLON.Scene, name: string): BABYLON.DynamicTexture {
+    const tex = new BABYLON.DynamicTexture(name, 128, scene, false);
+    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
+    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
+    grad.addColorStop(0.45, "rgba(255, 255, 255, 0.72)");
+    grad.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    tex.hasAlpha = true;
+    tex.update();
+    return tex;
+}
+
 export function createOutdoorFlightEnvironment(
     scene: BABYLON.Scene,
     droneRoot: BABYLON.TransformNode
@@ -124,11 +135,11 @@ export function createOutdoorFlightEnvironment(
     const skyTex = new BABYLON.DynamicTexture("outdoorSkyTex", { width: 512, height: 512 }, scene, false);
     const sCtx = skyTex.getContext() as unknown as CanvasRenderingContext2D;
     const skyGrad = sCtx.createLinearGradient(0, 0, 0, 512);
-    skyGrad.addColorStop(0.0, "#4f81bd");   // Clear blue zenith
-    skyGrad.addColorStop(0.28, "#7da8d4");  // Mid sky
-    skyGrad.addColorStop(0.47, "#cad9e8");  // Bright horizon mist
-    skyGrad.addColorStop(0.55, "#d8e3ed");  // Atmospheric horizon
-    skyGrad.addColorStop(1.0, "#9ab0a2");   // Lower bounce
+    skyGrad.addColorStop(0.0, "#4f81bd");
+    skyGrad.addColorStop(0.28, "#7da8d4");
+    skyGrad.addColorStop(0.47, "#cad9e8");
+    skyGrad.addColorStop(0.55, "#d8e3ed");
+    skyGrad.addColorStop(1.0, "#9ab0a2");
     sCtx.fillStyle = skyGrad;
     sCtx.fillRect(0, 0, 512, 512);
 
@@ -151,7 +162,7 @@ export function createOutdoorFlightEnvironment(
     skyMat.fogEnabled = false;
     skyDome.material = skyMat;
 
-    // ================= 3. 280m x 280m CONTOURED TERRAIN & BIOME TEXTURE =================
+    // ================= 3. 280m x 280m CONTOURED TERRAIN & BIOME + THERMAL TEXTURES =================
     const terrainSize = 280;
     const terrainSubdiv = 128;
     const terrainMesh = BABYLON.MeshBuilder.CreateGround(
@@ -177,12 +188,32 @@ export function createOutdoorFlightEnvironment(
         terrainMesh.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals);
     }
 
-    // Bright, crisp procedural biome texture (lush greens, meadows, rocky slopes, gravel access road)
+    // Fire hotspot world coordinates (visible clearings along forest valley)
+    const fireSpecs = [
+        { id: 1, x: -28, z: 34, radius: 9.0 },
+        { id: 2, x: 26, z: 36, radius: 9.5 },
+        { id: 3, x: -42, z: -16, radius: 8.5 }
+    ];
+
+    const fireHotspots: FireHotspotState[] = fireSpecs.map(fs => ({
+        id: fs.id,
+        position: new BABYLON.Vector3(fs.x, getOutdoorTerrainHeight(fs.x, fs.z), fs.z),
+        radius: fs.radius,
+        intensity: 1.0,
+        extinguished: false
+    }));
+
     const texRes = 1024;
     const terrainTex = new BABYLON.DynamicTexture("outdoorTerrainTex", texRes, scene, false);
     const tCtx = terrainTex.getContext() as unknown as CanvasRenderingContext2D;
     const imgData = tCtx.createImageData(texRes, texRes);
     const data = imgData.data;
+
+    // FLIR Ironbow Thermal Terrain Texture (Mapa térmico del terreno para evaluación Sobresaliente)
+    const thermalTex = new BABYLON.DynamicTexture("outdoorThermalTex", 512, scene, false);
+    const thCtx = thermalTex.getContext() as unknown as CanvasRenderingContext2D;
+    const thImg = thCtx.createImageData(512, 512);
+    const thData = thImg.data;
 
     for (let py = 0; py < texRes; py++) {
         const worldZ = (0.5 - py / (texRes - 1)) * terrainSize;
@@ -197,12 +228,10 @@ export function createOutdoorFlightEnvironment(
             const n2 = Math.sin(worldX * 1.6 + worldZ * 1.3) * 0.5;
             const patch = 0.5 + 0.35 * n1 + 0.15 * n2;
 
-            // Vibrant sunlit forest grass / valley greens
             let r = 68 + patch * 42;
             let g = 118 + patch * 54;
             let b = 46 + patch * 22;
 
-            // Clearing meadow near helipad
             const homeDist = Math.hypot(worldX, worldZ);
             if (homeDist < 13) {
                 const clearBlend = 1 - smoothstep(5.5, 13.0, homeDist);
@@ -211,7 +240,6 @@ export function createOutdoorFlightEnvironment(
                 b = BABYLON.Scalar.Lerp(b, 64 + patch * 16, clearBlend);
             }
 
-            // Sandy shoreline around scenic lake
             if (h < 0.25 && Math.hypot(worldX - 36, worldZ + 26) < 26) {
                 const sandBlend = 1 - smoothstep(-0.3, 0.25, h);
                 r = BABYLON.Scalar.Lerp(r, 148 + patch * 20, sandBlend);
@@ -219,7 +247,6 @@ export function createOutdoorFlightEnvironment(
                 b = BABYLON.Scalar.Lerp(b, 112 + patch * 14, sandBlend);
             }
 
-            // Steep slope rocky soil/shale
             if (slope > 0.32) {
                 const rockBlend = BABYLON.Scalar.Clamp((slope - 0.32) * 2.3, 0, 1);
                 r = BABYLON.Scalar.Lerp(r, 124 + patch * 26, rockBlend);
@@ -227,7 +254,6 @@ export function createOutdoorFlightEnvironment(
                 b = BABYLON.Scalar.Lerp(b, 102 + patch * 18, rockBlend);
             }
 
-            // Winding gravel access road
             const roadX = getRoadCenterX(worldZ);
             const roadDist = Math.abs(worldX - roadX);
             if (roadDist < 2.4 && worldZ > -78 && worldZ < 85) {
@@ -238,15 +264,64 @@ export function createOutdoorFlightEnvironment(
                 b = BABYLON.Scalar.Lerp(b, 128 - tireTrack + n2 * 10, roadEdge);
             }
 
+            // Charred ember soil around wildfire hotspots
+            for (const fs of fireSpecs) {
+                const fd = Math.hypot(worldX - fs.x, worldZ - fs.z);
+                if (fd < fs.radius * 1.1) {
+                    const burn = 1 - smoothstep(fs.radius * 0.25, fs.radius * 1.1, fd);
+                    r = BABYLON.Scalar.Lerp(r, 38 + patch * 20, burn);
+                    g = BABYLON.Scalar.Lerp(g, 28 + patch * 12, burn);
+                    b = BABYLON.Scalar.Lerp(b, 22 + patch * 10, burn);
+                }
+            }
+
             const idx = (py * texRes + px) * 4;
             data[idx] = Math.max(0, Math.min(255, Math.round(r)));
             data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
             data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
             data[idx + 3] = 255;
+
+            // Populate 512x512 FLIR Ironbow thermal heatmap simultaneously
+            if (px % 2 === 0 && py % 2 === 0) {
+                let heat = 0.14 + patch * 0.08;
+                if (roadDist < 2.2) heat = Math.max(heat, 0.30);
+                if (homeDist < 4.5) heat = Math.max(heat, 0.34);
+                for (const fs of fireSpecs) {
+                    const fd = Math.hypot(worldX - fs.x, worldZ - fs.z);
+                    if (fd < 26) {
+                        heat = Math.max(heat, Math.exp(-(fd * fd) / (2 * fs.radius * fs.radius)) * 1.0);
+                    }
+                }
+                // Ironbow palette: Indigo -> Violet -> Magenta -> Orange -> Yellow-White
+                let tr = 18, tg = 10, tb = 62;
+                if (heat < 0.35) {
+                    const u = heat / 0.35;
+                    tr = 18 + u * 95;
+                    tg = 10 + u * 16;
+                    tb = 62 + u * 75;
+                } else if (heat < 0.7) {
+                    const u = (heat - 0.35) / 0.35;
+                    tr = 113 + u * 135;
+                    tg = 26 + u * 78;
+                    tb = 137 - u * 105;
+                } else {
+                    const u = (heat - 0.7) / 0.3;
+                    tr = 248 + u * 7;
+                    tg = 104 + u * 146;
+                    tb = 32 + u * 190;
+                }
+                const tidx = ((py >> 1) * 512 + (px >> 1)) * 4;
+                thData[tidx] = Math.min(255, Math.round(tr));
+                thData[tidx + 1] = Math.min(255, Math.round(tg));
+                thData[tidx + 2] = Math.min(255, Math.round(tb));
+                thData[tidx + 3] = 255;
+            }
         }
     }
     tCtx.putImageData(imgData, 0, 0);
     terrainTex.update();
+    thCtx.putImageData(thImg, 0, 0);
+    thermalTex.update();
 
     const terrainMat = new BABYLON.PBRMaterial("outdoorTerrainMat", scene);
     terrainMat.albedoTexture = terrainTex;
@@ -254,7 +329,10 @@ export function createOutdoorFlightEnvironment(
     terrainMat.roughness = 0.88;
     terrainMesh.material = terrainMat;
 
-    // Scenic Reflective Lake in the valley basin
+    const thermalTerrainMat = new BABYLON.StandardMaterial("outdoorThermalTerrainMat", scene);
+    thermalTerrainMat.emissiveTexture = thermalTex;
+    thermalTerrainMat.disableLighting = true;
+
     const lakeDisc = BABYLON.MeshBuilder.CreateDisc("outdoorLake", { radius: 22, tessellation: 40 }, scene);
     lakeDisc.rotation.x = Math.PI / 2;
     lakeDisc.position.set(36, -0.35, -26);
@@ -340,7 +418,7 @@ export function createOutdoorFlightEnvironment(
     sockBody.material = sockMat;
     sockBody.parent = windsockPivot;
 
-    // ================= 5. DENSE FOREST CANOPY (THIN INSTANCES) =================
+    // ================= 5. DENSE FOREST CANOPY & REAL COLLIDERS =================
     const rand = seededRand(2026);
     const trunkMat = new BABYLON.PBRMaterial("forestTrunkMat", scene);
     trunkMat.metallic = 0.0;
@@ -351,6 +429,10 @@ export function createOutdoorFlightEnvironment(
     foliageMat.metallic = 0.0;
     foliageMat.roughness = 0.82;
     foliageMat.albedoColor = new BABYLON.Color3(0.24, 0.52, 0.18);
+
+    const thermalFoliageMat = new BABYLON.StandardMaterial("thermalFoliageMat", scene);
+    thermalFoliageMat.diffuseColor = new BABYLON.Color3(0.18, 0.06, 0.38);
+    thermalFoliageMat.emissiveColor = new BABYLON.Color3(0.10, 0.04, 0.26);
 
     const pineTrunk = BABYLON.MeshBuilder.CreateCylinder("pineTrunkProto", { diameterTop: 0.20, diameterBottom: 0.42, height: 3.6, tessellation: 7 }, scene);
     pineTrunk.position.y = 1.8;
@@ -402,6 +484,7 @@ export function createOutdoorFlightEnvironment(
         { x: 62, z: 14 }
     ];
 
+    const colliders: ObstacleCollider[] = [];
     const pineMatrices: number[] = [];
     const pineColors: number[] = [];
     const broadMatrices: number[] = [];
@@ -417,16 +500,17 @@ export function createOutdoorFlightEnvironment(
         const tz = (rand() - 0.5) * 240;
 
         if (Math.hypot(tx, tz) < 11.5) continue;
-        if (Math.hypot(tx - 36, tz + 26) < 23.0) continue; // Keep lake water clear
+        if (Math.hypot(tx - 36, tz + 26) < 23.0) continue;
         if (Math.abs(tx - getRoadCenterX(tz)) < 4.5 && tz > -80 && tz < 90) continue;
-        let nearTower = false;
+
+        let nearSpecial = false;
         for (const tc of towerCoords) {
-            if (Math.hypot(tx - tc.x, tz - tc.z) < 6.5) {
-                nearTower = true;
-                break;
-            }
+            if (Math.hypot(tx - tc.x, tz - tc.z) < 6.5) { nearSpecial = true; break; }
         }
-        if (nearTower) continue;
+        for (const fs of fireSpecs) {
+            if (Math.hypot(tx - fs.x, tz - fs.z) < 4.2) { nearSpecial = true; break; }
+        }
+        if (nearSpecial) continue;
 
         const ty = getOutdoorTerrainHeight(tx, tz) - 0.25;
         const sc = 0.80 + rand() * 0.72;
@@ -443,9 +527,13 @@ export function createOutdoorFlightEnvironment(
         if (rand() < 0.46) {
             tmpMatrix.copyToArray(pineMatrices, pineMatrices.length);
             pineColors.push(tintR, tintG, tintB, 1.0);
+            colliders.push({ x: tx, z: tz, yBase: ty, radius: 0.35 * sc, height: 3.4 * sc, type: "trunk" });
+            colliders.push({ x: tx, z: tz, yBase: ty + 3.0 * sc, radius: 1.55 * sc, height: 4.5 * sc, type: "canopy" });
         } else {
             tmpMatrix.copyToArray(broadMatrices, broadMatrices.length);
             broadColors.push(tintR, tintG, tintB, 1.0);
+            colliders.push({ x: tx, z: tz, yBase: ty, radius: 0.40 * sc, height: 3.0 * sc, type: "trunk" });
+            colliders.push({ x: tx, z: tz, yBase: ty + 2.8 * sc, radius: 1.85 * sc, height: 3.5 * sc, type: "canopy" });
         }
     }
 
@@ -474,6 +562,10 @@ export function createOutdoorFlightEnvironment(
     steelTowerMat.roughness = 0.38;
     steelTowerMat.albedoColor = new BABYLON.Color3(0.68, 0.72, 0.76);
 
+    const thermalTowerMat = new BABYLON.StandardMaterial("thermalTowerMat", scene);
+    thermalTowerMat.diffuseColor = new BABYLON.Color3(0.95, 0.55, 0.15);
+    thermalTowerMat.emissiveColor = new BABYLON.Color3(0.45, 0.18, 0.05);
+
     const concreteMat = new BABYLON.PBRMaterial("towerConcreteMat", scene);
     concreteMat.metallic = 0.05;
     concreteMat.roughness = 0.88;
@@ -484,6 +576,7 @@ export function createOutdoorFlightEnvironment(
     insulatorMat.roughness = 0.18;
     insulatorMat.albedoColor = new BABYLON.Color3(0.24, 0.52, 0.76);
 
+    const towerMeshes: BABYLON.Mesh[] = [];
     const towerAttachWorld: {
         leftLow: BABYLON.Vector3;
         rightLow: BABYLON.Vector3;
@@ -501,6 +594,8 @@ export function createOutdoorFlightEnvironment(
         const dirAngle = Math.atan2(nextTc.z - prevTc.z, nextTc.x - prevTc.x);
         towerNode.rotation.y = -dirAngle;
         towerNode.parent = root;
+
+        colliders.push({ x: tc.x, z: tc.z, yBase: baseY, radius: 1.8, height: 21.0, type: "tower" });
 
         const towerParts: BABYLON.Mesh[] = [];
         const baseHalf = 2.1;
@@ -566,6 +661,7 @@ export function createOutdoorFlightEnvironment(
             mergedTower.material = steelTowerMat;
             mergedTower.parent = towerNode;
             mergedTower.alwaysSelectAsActiveMesh = true;
+            towerMeshes.push(mergedTower);
         }
 
         towerNode.computeWorldMatrix(true);
@@ -609,7 +705,100 @@ export function createOutdoorFlightEnvironment(
         });
     }
 
-    // ================= 7. DISTANT CITY SKYLINE =================
+    // ================= 7. WILDFIRE HOTSPOTS (PARTICLES + RETARDANT EXTINCTION) =================
+    const particleTex = createOfflineParticleTexture(scene, "outdoorParticleTex");
+    const fireVisuals: {
+        hotspot: FireHotspotState;
+        flamePS: BABYLON.ParticleSystem;
+        smokePS: BABYLON.ParticleSystem;
+        glowCore: BABYLON.Mesh;
+        beaconRing: BABYLON.Mesh;
+    }[] = [];
+
+    fireHotspots.forEach((hs, idx) => {
+        const fireAnchor = new BABYLON.TransformNode("fireHotspot_" + idx, scene);
+        fireAnchor.position.copyFrom(hs.position);
+        fireAnchor.parent = root;
+
+        const glowCore = BABYLON.MeshBuilder.CreateSphere("fireCore_" + idx, { diameter: 2.2, segments: 10 }, scene);
+        glowCore.position.y = 0.6;
+        glowCore.scaling.y = 0.5;
+        const coreMat = new BABYLON.StandardMaterial("fireCoreMat_" + idx, scene);
+        coreMat.emissiveColor = new BABYLON.Color3(1.0, 0.35, 0.05);
+        coreMat.alpha = 0.72;
+        glowCore.material = coreMat;
+        glowCore.parent = fireAnchor;
+
+        const beaconRing = BABYLON.MeshBuilder.CreateTorus("fireZoneRing_" + idx, { diameter: 9.0, thickness: 0.14, tessellation: 28 }, scene);
+        beaconRing.position.y = 0.25;
+        const brMat = new BABYLON.StandardMaterial("fireRingMat_" + idx, scene);
+        brMat.emissiveColor = new BABYLON.Color3(1.0, 0.22, 0.05);
+        brMat.alpha = 0.65;
+        beaconRing.material = brMat;
+        beaconRing.parent = fireAnchor;
+
+        const flamePS = new BABYLON.ParticleSystem("fireFlamePS_" + idx, 160, scene);
+        flamePS.particleTexture = particleTex;
+        flamePS.emitter = new BABYLON.Vector3(hs.position.x, hs.position.y + 0.4, hs.position.z);
+        flamePS.minEmitBox = new BABYLON.Vector3(-2.4, 0, -2.4);
+        flamePS.maxEmitBox = new BABYLON.Vector3(2.4, 0.5, 2.4);
+        flamePS.color1 = new BABYLON.Color4(1.0, 0.85, 0.2, 1.0);
+        flamePS.color2 = new BABYLON.Color4(1.0, 0.32, 0.05, 0.9);
+        flamePS.colorDead = new BABYLON.Color4(0.4, 0.05, 0.0, 0.0);
+        flamePS.minSize = 1.2;
+        flamePS.maxSize = 3.2;
+        flamePS.minLifeTime = 0.5;
+        flamePS.maxLifeTime = 1.3;
+        flamePS.emitRate = 75;
+        flamePS.direction1 = new BABYLON.Vector3(-0.6, 4.2, -0.6);
+        flamePS.direction2 = new BABYLON.Vector3(0.6, 7.5, 0.6);
+        flamePS.blendMode = BABYLON.ParticleSystem.BLENDMODE_ADD;
+
+        const smokePS = new BABYLON.ParticleSystem("fireSmokePS_" + idx, 120, scene);
+        smokePS.particleTexture = particleTex;
+        smokePS.emitter = new BABYLON.Vector3(hs.position.x, hs.position.y + 2.2, hs.position.z);
+        smokePS.minEmitBox = new BABYLON.Vector3(-2.2, 0, -2.2);
+        smokePS.maxEmitBox = new BABYLON.Vector3(2.2, 1.0, 2.2);
+        smokePS.color1 = new BABYLON.Color4(0.28, 0.28, 0.30, 0.48);
+        smokePS.color2 = new BABYLON.Color4(0.18, 0.18, 0.20, 0.35);
+        smokePS.colorDead = new BABYLON.Color4(0.15, 0.15, 0.15, 0.0);
+        smokePS.minSize = 2.6;
+        smokePS.maxSize = 6.2;
+        smokePS.minLifeTime = 1.8;
+        smokePS.maxLifeTime = 3.8;
+        smokePS.emitRate = 28;
+        smokePS.direction1 = new BABYLON.Vector3(-1.0, 4.5, -1.0);
+        smokePS.direction2 = new BABYLON.Vector3(1.5, 8.0, 1.5);
+        smokePS.blendMode = BABYLON.ParticleSystem.BLENDMODE_STANDARD;
+
+        fireVisuals.push({ hotspot: hs, flamePS, smokePS, glowCore, beaconRing });
+    });
+
+    // Chemical Retardant Spray Particle System attached beneath drone nozzles
+    const sprayNozzle = BABYLON.MeshBuilder.CreateBox("sprayNozzleMesh", { size: 0.04 }, scene);
+    sprayNozzle.isVisible = false;
+    sprayNozzle.isPickable = false;
+    sprayNozzle.parent = droneRoot;
+
+    const sprayPS = new BABYLON.ParticleSystem("retardantSprayPS", 220, scene);
+    sprayPS.particleTexture = particleTex;
+    sprayPS.emitter = sprayNozzle;
+    sprayPS.minEmitBox = new BABYLON.Vector3(-0.18, -0.15, -0.18);
+    sprayPS.maxEmitBox = new BABYLON.Vector3(0.18, -0.05, 0.18);
+    sprayPS.color1 = new BABYLON.Color4(0.95, 0.30, 0.38, 0.92);
+    sprayPS.color2 = new BABYLON.Color4(1.0, 0.65, 0.72, 0.85);
+    sprayPS.colorDead = new BABYLON.Color4(0.95, 0.55, 0.60, 0.0);
+    sprayPS.minSize = 0.28;
+    sprayPS.maxSize = 0.85;
+    sprayPS.minLifeTime = 0.45;
+    sprayPS.maxLifeTime = 1.1;
+    sprayPS.emitRate = 180;
+    sprayPS.direction1 = new BABYLON.Vector3(-1.4, -7.5, -1.4);
+    sprayPS.direction2 = new BABYLON.Vector3(1.4, -10.5, 1.4);
+    sprayPS.gravity = new BABYLON.Vector3(0, -6.5, 0);
+    sprayPS.blendMode = BABYLON.ParticleSystem.BLENDMODE_STANDARD;
+
+    // ================= 8. DISTANT CITY SKYLINE =================
     const cityProto = BABYLON.MeshBuilder.CreateBox("citySkylineProto", { width: 1, height: 1, depth: 1 }, scene);
     cityProto.parent = root;
     cityProto.alwaysSelectAsActiveMesh = true;
@@ -639,7 +828,7 @@ export function createOutdoorFlightEnvironment(
     }
     cityProto.thinInstanceSetBuffer("matrix", new Float32Array(cityMatrices), 16, true);
 
-    // ================= 8. SUBTLE LIDAR BEAM & INSPECTION CHECKPOINT ROUTE =================
+    // ================= 9. SUBTLE LIDAR BEAM & INSPECTION CHECKPOINT ROUTE =================
     const lidarCone = BABYLON.MeshBuilder.CreateCylinder(
         "lidarScanCone",
         { diameterTop: 0.10, diameterBottom: 4.2, height: 12.0, tessellation: 28, cap: BABYLON.Mesh.NO_CAP, sideOrientation: BABYLON.Mesh.DOUBLESIDE },
@@ -672,15 +861,14 @@ export function createOutdoorFlightEnvironment(
     const routeRoot = new BABYLON.TransformNode("flightRouteRoot", scene);
     routeRoot.parent = root;
 
-    // Scenic & realistic inspection waypoints relative to actual terrain heights
     const rawWps = [
         { x: 0, z: 8, altAboveGround: 6.5, label: "WP1 • Despegue Valle" },
         { x: -16, z: 20, altAboveGround: 15.0, label: "WP2 • Torre Alta Tensión 2" },
-        { x: -54, z: 16, altAboveGround: 16.5, label: "WP3 • Torre Alta Tensión 1" },
-        { x: -28, z: 34, altAboveGround: 13.5, label: "WP4 • Mapeo Bosque Norte" },
+        { x: -28, z: 34, altAboveGround: 12.5, label: "WP3 • Foco Térmico Bosque 1" },
+        { x: -54, z: 16, altAboveGround: 16.5, label: "WP4 • Torre Alta Tensión 1" },
         { x: 20, z: 14, altAboveGround: 16.0, label: "WP5 • Torre Alta Tensión 3" },
-        { x: 56, z: 8, altAboveGround: 15.5, label: "WP6 • Torre Alta Tensión 4" },
-        { x: 34, z: -22, altAboveGround: 10.5, label: "WP7 • Sobrevuelo Lago" },
+        { x: 26, z: 36, altAboveGround: 12.5, label: "WP6 • Foco Térmico Bosque 2" },
+        { x: 56, z: 8, altAboveGround: 15.5, label: "WP7 • Torre Alta Tensión 4" },
         { x: 0, z: 0.02, altAboveGround: 4.5, label: "WP8 • Retorno Helipuerto" }
     ];
 
@@ -703,9 +891,8 @@ export function createOutdoorFlightEnvironment(
     const checkpointMats: BABYLON.StandardMaterial[] = [];
 
     waypoints.forEach((wp, wi) => {
-        const ring = BABYLON.MeshBuilder.CreateTorus("wpRing_" + wi, { diameter: 3.4, thickness: 0.12, tessellation: 28 }, scene);
+        const ring = BABYLON.MeshBuilder.CreateTorus("wpRing_" + wi, { diameter: 3.4, thickness: 0.10, tessellation: 28 }, scene);
         ring.position.copyFrom(wp.pos);
-        // Orient ring facing along the path to next waypoint
         const nextWp = waypoints[(wi + 1) % waypoints.length];
         const yawAngle = Math.atan2(nextWp.pos.x - wp.pos.x, nextWp.pos.z - wp.pos.z);
         ring.rotation.x = Math.PI / 2;
@@ -714,7 +901,7 @@ export function createOutdoorFlightEnvironment(
         const rMat = new BABYLON.StandardMaterial("wpRingMat_" + wi, scene);
         rMat.emissiveColor = new BABYLON.Color3(1.0, 0.55, 0.05);
         rMat.diffuseColor = new BABYLON.Color3(1.0, 0.5, 0.0);
-        rMat.alpha = 0.78;
+        rMat.alpha = 0.62;
         ring.material = rMat;
         ring.parent = routeRoot;
 
@@ -722,9 +909,11 @@ export function createOutdoorFlightEnvironment(
         checkpointMats.push(rMat);
     });
 
-    // ================= 9. SYSTEM CONTROLS & PER-FRAME UPDATE =================
+    // ================= 10. SYSTEM CONTROLS & PER-FRAME UPDATE =================
     let isLidarVisible = false;
     let isRouteVisible = true;
+    let isThermalActive = false;
+    let isSprayActive = false;
 
     return {
         root,
@@ -737,6 +926,8 @@ export function createOutdoorFlightEnvironment(
         waypoints,
         checkpointRings,
         checkpointMats,
+        colliders,
+        fireHotspots,
         getTerrainHeight: getOutdoorTerrainHeight,
         setActive: (active: boolean) => {
             root.setEnabled(active);
@@ -744,17 +935,28 @@ export function createOutdoorFlightEnvironment(
             skyLight.setEnabled(active);
             if (active) {
                 scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-                scene.fogColor = new BABYLON.Color3(0.76, 0.83, 0.90);
+                scene.fogColor = isThermalActive ? new BABYLON.Color3(0.08, 0.03, 0.18) : new BABYLON.Color3(0.76, 0.83, 0.90);
                 scene.fogDensity = 0.0028;
-                scene.clearColor = new BABYLON.Color4(0.72, 0.80, 0.88, 1.0);
+                scene.clearColor = isThermalActive ? new BABYLON.Color4(0.06, 0.02, 0.14, 1.0) : new BABYLON.Color4(0.72, 0.80, 0.88, 1.0);
                 routeRoot.setEnabled(isRouteVisible);
                 lidarCone.isVisible = isLidarVisible;
                 lidarGroundRing.isVisible = isLidarVisible;
+                fireVisuals.forEach(fv => {
+                    if (!fv.hotspot.extinguished) {
+                        fv.flamePS.start();
+                        fv.smokePS.start();
+                    }
+                });
             } else {
                 scene.fogMode = BABYLON.Scene.FOGMODE_NONE;
                 scene.clearColor = new BABYLON.Color4(0.10, 0.12, 0.16, 1.0);
                 lidarCone.isVisible = false;
                 lidarGroundRing.isVisible = false;
+                sprayPS.stop();
+                fireVisuals.forEach(fv => {
+                    fv.flamePS.stop();
+                    fv.smokePS.stop();
+                });
             }
         },
         setLidarEnabled: (enabled: boolean) => {
@@ -766,22 +968,102 @@ export function createOutdoorFlightEnvironment(
             isRouteVisible = visible;
             routeRoot.setEnabled(visible && root.isEnabled());
         },
+        setThermalMode: (enabled: boolean) => {
+            isThermalActive = enabled;
+            terrainMesh.material = enabled ? thermalTerrainMat : terrainMat;
+            if (pineCrown) pineCrown.material = enabled ? thermalFoliageMat : foliageMat;
+            if (broadCrown) broadCrown.material = enabled ? thermalFoliageMat : foliageMat;
+            towerMeshes.forEach(tm => { tm.material = enabled ? thermalTowerMat : steelTowerMat; });
+            if (root.isEnabled()) {
+                scene.fogColor = enabled ? new BABYLON.Color3(0.08, 0.03, 0.18) : new BABYLON.Color3(0.76, 0.83, 0.90);
+                scene.clearColor = enabled ? new BABYLON.Color4(0.06, 0.02, 0.14, 1.0) : new BABYLON.Color4(0.72, 0.80, 0.88, 1.0);
+            }
+        },
+        setSpraying: (spraying: boolean) => {
+            isSprayActive = spraying;
+            if (spraying && root.isEnabled()) {
+                sprayPS.start();
+            } else {
+                sprayPS.stop();
+            }
+        },
         resetCheckpoints: () => {
             checkpointMats.forEach((m) => {
                 m.emissiveColor.set(1.0, 0.55, 0.05);
-                m.alpha = 0.78;
+                m.alpha = 0.62;
             });
         },
-        updateFrame: (nowMs: number, _dt: number, dronePos: BABYLON.Vector3, lidarOn: boolean) => {
-            if (!root.isEnabled()) return;
+        resetFires: () => {
+            fireVisuals.forEach(fv => {
+                fv.hotspot.intensity = 1.0;
+                fv.hotspot.extinguished = false;
+                fv.glowCore.isVisible = true;
+                fv.beaconRing.isVisible = true;
+                fv.flamePS.emitRate = 75;
+                fv.smokePS.emitRate = 28;
+                if (root.isEnabled()) {
+                    fv.flamePS.start();
+                    fv.smokePS.start();
+                }
+            });
+        },
+        updateFrame: (nowMs: number, dt: number, dronePos: BABYLON.Vector3, lidarOn: boolean, spraying: boolean = false) => {
+            if (!root.isEnabled()) return { newlyExtinguished: 0, extinguishedCount: 0 };
+
             windsockPivot.rotation.y = Math.sin(nowMs * 0.0014) * 0.18 + 0.35;
             windsockPivot.rotation.z = Math.sin(nowMs * 0.0038) * 0.06;
 
-            // Gentle float pulse on inspection rings
             checkpointRings.forEach((ring, ri) => {
                 const s = 1.0 + 0.04 * Math.sin(nowMs * 0.004 + ri);
                 ring.scaling.set(s, s, s);
             });
+
+            // Spray particle toggle
+            const activeSpray = spraying || isSprayActive;
+            if (activeSpray) {
+                if (!sprayPS.isStarted()) sprayPS.start();
+            } else {
+                if (sprayPS.isStarted()) sprayPS.stop();
+            }
+
+            // Update fires: propagation growth + gradual extinction when spraying overhead
+            let newlyExtinguished = 0;
+            let extinguishedCount = 0;
+            for (const fv of fireVisuals) {
+                const hs = fv.hotspot;
+                if (hs.extinguished) {
+                    extinguishedCount++;
+                    continue;
+                }
+
+                // Gradual natural fire growth if left unattended (capped at 1.4)
+                hs.intensity = Math.min(1.4, hs.intensity + 0.004 * dt);
+
+                if (activeSpray) {
+                    const dist2D = Math.hypot(dronePos.x - hs.position.x, dronePos.z - hs.position.z);
+                    const altDiff = dronePos.y - hs.position.y;
+                    if (dist2D < hs.radius * 1.15 && altDiff > 1.0 && altDiff < 26.0) {
+                        hs.intensity = Math.max(0.0, hs.intensity - 0.38 * dt);
+                        if (hs.intensity <= 0.02) {
+                            hs.intensity = 0;
+                            hs.extinguished = true;
+                            fv.flamePS.stop();
+                            fv.smokePS.stop();
+                            fv.glowCore.isVisible = false;
+                            fv.beaconRing.isVisible = false;
+                            newlyExtinguished++;
+                            extinguishedCount++;
+                            continue;
+                        }
+                    }
+                }
+
+                // Scale visual flames dynamically by intensity
+                const s = Math.max(0.25, hs.intensity);
+                fv.glowCore.scaling.set(s, 0.5 * s, s);
+                fv.flamePS.emitRate = Math.round(75 * s);
+                fv.smokePS.emitRate = Math.round(28 * s);
+            }
 
             const activeLidar = lidarOn || isLidarVisible;
             lidarCone.isVisible = activeLidar;
@@ -799,6 +1081,8 @@ export function createOutdoorFlightEnvironment(
                 lidarGroundRing.scaling.set(scaleXZ * pulse, 1, scaleXZ * pulse);
                 lidarMat.alpha = 0.10 + 0.04 * Math.sin(nowMs * 0.01);
             }
+
+            return { newlyExtinguished, extinguishedCount };
         }
     };
 }
