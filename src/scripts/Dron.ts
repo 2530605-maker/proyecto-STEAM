@@ -3694,7 +3694,7 @@ export default class DronComponent implements IScript {
         // ================= PANEL DE TELEMETRÍA DE VUELO EN VIVO 6-DOF (HUD EXTERIOR) =================
         const flightHud = new GUI.Rectangle("flightHud");
         flightHud.width = "500px";
-        flightHud.height = "254px";
+        flightHud.height = "284px";
         flightHud.cornerRadius = 10;
         flightHud.thickness = 1.5;
         flightHud.color = "#00e5ff";
@@ -3711,7 +3711,7 @@ export default class DronComponent implements IScript {
         txtFlightTitle.color = "#00e5ff";
         txtFlightTitle.fontSize = 11.5;
         txtFlightTitle.fontStyle = "bold";
-        txtFlightTitle.top = "-106px";
+        txtFlightTitle.top = "-120px";
         flightHud.addControl(txtFlightTitle);
 
         const txtFlightAgl = new GUI.TextBlock();
@@ -3719,48 +3719,54 @@ export default class DronComponent implements IScript {
         txtFlightAgl.color = "#ffffff";
         txtFlightAgl.fontSize = 11;
         txtFlightAgl.fontStyle = "bold";
-        txtFlightAgl.top = "-82px";
+        txtFlightAgl.top = "-96px";
         flightHud.addControl(txtFlightAgl);
 
         const txtFlightThrust = new GUI.TextBlock();
         txtFlightThrust.text = "EMPUJE (b_eff): 0.0 N (0 RPM) | TÉRMICA: 0.0 m/s";
         txtFlightThrust.color = "#38bdf8";
         txtFlightThrust.fontSize = 10.5;
-        txtFlightThrust.top = "-59px";
+        txtFlightThrust.top = "-73px";
         flightHud.addControl(txtFlightThrust);
 
         const txtFlightBattery = new GUI.TextBlock();
         txtFlightBattery.text = "THEVENIN: 25.2 V (100%) • 0 A • T_bat: 28°C";
         txtFlightBattery.color = "#4ade80";
         txtFlightBattery.fontSize = 10.5;
-        txtFlightBattery.top = "-37px";
+        txtFlightBattery.top = "-51px";
         flightHud.addControl(txtFlightBattery);
 
         const txtFlightAttitude = new GUI.TextBlock();
         txtFlightAttitude.text = "SALUD: 100% | RETARDANTE: 100% | INCENDIOS: 0/3";
         txtFlightAttitude.color = "#facc15";
         txtFlightAttitude.fontSize = 10;
-        txtFlightAttitude.top = "-16px";
+        txtFlightAttitude.top = "-30px";
         flightHud.addControl(txtFlightAttitude);
 
         const txtControlsHint = new GUI.TextBlock();
-        txtControlsHint.text = "⌨️ [WASD] Vuelo | [ESP/C] Alt | [Q/E] Giro | [F] Retardante | [T] Térmica | [L] LiDAR";
+        txtControlsHint.text = "⌨️ [WASD] Vuelo | [ESP/R] Subir | [C/X/Shift] Bajar | [Q/E] Giro | [F] Retardante";
         txtControlsHint.color = "#94a3b8";
-        txtControlsHint.fontSize = 8.8;
-        txtControlsHint.top = "6px";
+        txtControlsHint.fontSize = 8.6;
+        txtControlsHint.top = "-8px";
         flightHud.addControl(txtControlsHint);
 
         const flightBtnRow1 = new GUI.StackPanel();
         flightBtnRow1.isVertical = false;
         flightBtnRow1.height = "28px";
-        flightBtnRow1.top = "36px";
+        flightBtnRow1.top = "20px";
         flightHud.addControl(flightBtnRow1);
 
         const flightBtnRow2 = new GUI.StackPanel();
         flightBtnRow2.isVertical = false;
         flightBtnRow2.height = "28px";
-        flightBtnRow2.top = "70px";
+        flightBtnRow2.top = "54px";
         flightHud.addControl(flightBtnRow2);
+
+        const flightBtnRow3 = new GUI.StackPanel();
+        flightBtnRow3.isVertical = false;
+        flightBtnRow3.height = "28px";
+        flightBtnRow3.top = "90px";
+        flightHud.addControl(flightBtnRow3);
 
         const makeFlightHudBtn = (row: GUI.StackPanel, txt: string, bg: string, border: string, w: string) => {
             const b = new GUI.Rectangle();
@@ -3793,6 +3799,31 @@ export default class DronComponent implements IScript {
         const btnThermal = makeFlightHudBtn(flightBtnRow2, "🌡️ Térmica: OFF", "#334155", "#c084fc", "115px");
         const btnChart = makeFlightHudBtn(flightBtnRow2, "📈 Gráficas", "#0f766e", "#2dd4bf", "98px");
         const btnRTL = makeFlightHudBtn(flightBtnRow2, "🏠 RTL Casa", "#b45309", "#fcd34d", "118px");
+
+        const btnClimbHold = makeFlightHudBtn(flightBtnRow3, "⬆️ Subir (Mantener)", "#0284c7", "#7dd3fc", "150px");
+        const btnDescendHold = makeFlightHudBtn(flightBtnRow3, "⬇️ Bajar (Mantener)", "#0369a1", "#38bdf8", "150px");
+        const btnHoverZero = makeFlightHudBtn(flightBtnRow3, "⏸ Mantener Altura", "#334155", "#94a3b8", "145px");
+
+        let btnClimbPressed = false;
+        let btnDescendPressed = false;
+
+        btnClimbHold.rect.onPointerDownObservable.add(() => { btnClimbPressed = true; });
+        btnClimbHold.rect.onPointerUpObservable.add(() => { btnClimbPressed = false; });
+        btnClimbHold.rect.onPointerOutObservable.add(() => { btnClimbPressed = false; });
+
+        btnDescendHold.rect.onPointerDownObservable.add(() => { btnDescendPressed = true; });
+        btnDescendHold.rect.onPointerUpObservable.add(() => { btnDescendPressed = false; });
+        btnDescendHold.rect.onPointerOutObservable.add(() => { btnDescendPressed = false; });
+
+        btnHoverZero.rect.onPointerClickObservable.add(() => {
+            keyState = {};
+            btnClimbPressed = false;
+            btnDescendPressed = false;
+            physicsEngine.setFlightMode("LOITER");
+            physicsEngine.targetPosition.copyFrom(physicsEngine.position);
+            physicsEngine.targetAltitude = physicsEngine.position.y;
+            showToastMessage("info", `⏸ Estabilizado en Loiter a ${physicsEngine.position.y.toFixed(1)} m`);
+        });
 
         btnToggleLidar.rect.onPointerClickObservable.add(() => {
             isLidarActive = !isLidarActive;
@@ -3914,6 +3945,9 @@ export default class DronComponent implements IScript {
             isAutoMission = false;
             isThermalActive = false;
             isSprayToggleActive = false;
+            keyState = {};
+            btnClimbPressed = false;
+            btnDescendPressed = false;
             missionWpIdx = 0;
             flightScore = 5000;
             extinguishedFiresCount = 0;
@@ -4820,6 +4854,14 @@ export default class DronComponent implements IScript {
             });
         }
 
+        if (typeof window !== "undefined") {
+            window.addEventListener("blur", () => {
+                keyState = {};
+                btnClimbPressed = false;
+                btnDescendPressed = false;
+            });
+        }
+
         // ================= CONTROLES DE TECLADO Y FÍSICA DE VUELO =================
         scene.onKeyboardObservable.add((kbInfo) => {
             const key = kbInfo.event.key.toLowerCase();
@@ -4912,10 +4954,10 @@ export default class DronComponent implements IScript {
                     return;
                 }
 
-                // Lectura de controles manuales (WASD, Espacio, C, QE, F retardante)
+                // Lectura de controles manuales (WASD, Espacio/R subir, C/X/Shift bajar, QE giro, F retardante)
                 let throttleInput = 0;
-                if (keyState[" "] || keyState["space"]) throttleInput += 1;
-                if (keyState["c"] || keyState["shift"] || keyState["shiftleft"]) throttleInput -= 1;
+                if (keyState[" "] || keyState["space"] || keyState["r"] || btnClimbPressed) throttleInput += 1;
+                if (keyState["c"] || keyState["x"] || keyState["shift"] || keyState["shiftleft"] || keyState["shiftright"] || keyState["control"] || btnDescendPressed) throttleInput -= 1;
 
                 let pitchInput = 0;
                 if (keyState["w"] || keyState["arrowup"]) pitchInput += 1;

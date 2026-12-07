@@ -319,8 +319,9 @@ export class DronePhysicsEngine {
     this.calculateAtmosphereAndThermals(fireHotspots);
     this.evaluateBatteryThevenin(safeDt);
 
+    const groundY = getTerrainHeight(this.position.x, this.position.z);
     if (this.isArmed) {
-      this.evaluateCascadeControl(safeDt);
+      this.evaluateCascadeControl(safeDt, groundY);
       this.updateMotorDynamics(safeDt);
     } else {
       for (let i = 0; i < this.numRotors; i++) {
@@ -332,7 +333,6 @@ export class DronePhysicsEngine {
       this.retardantLevel = Math.max(0.0, this.retardantLevel - this.sprayRate * safeDt);
     }
 
-    const groundY = getTerrainHeight(this.position.x, this.position.z);
     this.integrate6DOF(safeDt, groundY);
     this.checkCollisions(colliders);
     this.syncVisualMesh();
@@ -418,23 +418,20 @@ export class DronePhysicsEngine {
     this.batteryTemp += (jouleHeat * 0.002 - cooling) * dt;
   }
 
-  private evaluateCascadeControl(dt: number): void {
+  private evaluateCascadeControl(dt: number, groundY: number): void {
     let desiredRoll = 0;
     let desiredPitch = 0;
     let desiredYawRate = 0;
-    let collectiveThrottle = 0;
 
-    const hoverBias = BABYLON.Scalar.Clamp((this.wHover - this.wMin) / (this.wMax - this.wMin), 0.15, 0.85);
+    const minSafeAlt = groundY + this.landingGearHeight + 0.45;
+    const maxSafeAlt = 45.0;
 
     if (this.flightMode === "MANUAL" || this.flightMode === "ALT_HOLD") {
-      // Lazo de altitud asistida para vuelo estable y placentero
-      this.targetAltitude += this.inputThrottle * 6.0 * dt;
-      const errAlt = this.targetAltitude - this.position.y;
-      this.errIntAlt = BABYLON.Scalar.Clamp(this.errIntAlt + errAlt * dt, -3.5, 3.5);
-      const targetVspeed = this.kpAlt * errAlt + this.kiAlt * this.errIntAlt;
-      const errVspeed = targetVspeed - this.velocity.y;
-      collectiveThrottle = BABYLON.Scalar.Clamp(hoverBias + errVspeed * 0.11, 0.08, 0.96);
-
+      // Lazo de altitud asistida acotada para subir/bajar de inmediato sin acumular exceso
+      this.targetAltitude = BABYLON.Scalar.Clamp(this.targetAltitude + this.inputThrottle * 7.5 * dt, minSafeAlt, maxSafeAlt);
+      if (this.inputThrottle < 0 && this.targetAltitude > this.position.y) {
+        this.targetAltitude = Math.max(minSafeAlt, this.position.y - 1.5);
+      }
       desiredPitch = this.inputPitch * 0.34;
       desiredRoll = -this.inputRoll * 0.34;
       desiredYawRate = this.inputYaw * 1.85;
@@ -443,15 +440,11 @@ export class DronePhysicsEngine {
       if (this.flightMode === "RTL") {
         const distHome2D = Math.hypot(this.position.x, this.position.z - 0.02);
         if (distHome2D < 1.8) {
-          this.targetAltitude = Math.max(this.landingGearHeight + 0.1, this.targetAltitude - 1.8 * dt);
+          this.targetAltitude = Math.max(this.landingGearHeight + 0.1, this.targetAltitude - 2.2 * dt);
         }
+      } else {
+        this.targetAltitude = BABYLON.Scalar.Clamp(this.targetAltitude, minSafeAlt, maxSafeAlt);
       }
-
-      const errAlt = this.targetAltitude - this.position.y;
-      this.errIntAlt = BABYLON.Scalar.Clamp(this.errIntAlt + errAlt * dt, -4.0, 4.0);
-      const targetVspeed = BABYLON.Scalar.Clamp(this.kpAlt * errAlt + this.kiAlt * this.errIntAlt, -5.0, 6.0);
-      const errVspeed = targetVspeed - this.velocity.y;
-      collectiveThrottle = BABYLON.Scalar.Clamp(hoverBias + errVspeed * 0.12, 0.08, 0.96);
 
       const errX = this.targetPosition.x - this.position.x;
       const errZ = this.targetPosition.z - this.position.z;
@@ -461,14 +454,12 @@ export class DronePhysicsEngine {
 
       const cosY = Math.cos(this.yaw);
       const sinY = Math.sin(this.yaw);
-      // Transformar velocidad deseada mundo -> marco local del cuerpo (Babylon +Z forward, +X right)
       const vxBody = cosY * vxWorld - sinY * vzWorld;
       const vzBody = sinY * vxWorld + cosY * vzWorld;
 
       desiredPitch = BABYLON.Scalar.Clamp(vzBody * 0.06, -0.32, 0.32);
       desiredRoll = BABYLON.Scalar.Clamp(-vxBody * 0.06, -0.32, 0.32);
 
-      // Alinear proa hacia el siguiente waypoint en WAYPOINT / RTL si está lejos
       const distXZ = Math.hypot(errX, errZ);
       if (distXZ > 2.5 && (this.flightMode === "WAYPOINT" || this.flightMode === "RTL")) {
         const desiredYaw = Math.atan2(errX, errZ);
@@ -479,29 +470,45 @@ export class DronePhysicsEngine {
       }
     }
 
-    // Lazo interno de Actitud PID
+    // Lazo de Empuje Vertical PID exacto (compensa gravedad e inclinación sin explosión cuadrática)
+    const errAlt = this.targetAltitude - this.position.y;
+    this.errIntAlt = BABYLON.Scalar.Clamp(this.errIntAlt + errAlt * dt, -1.5, 1.5);
+    const targetVspeed = BABYLON.Scalar.Clamp(this.kpAlt * errAlt + this.kiAlt * this.errIntAlt, -6.5, 7.5);
+    const errVspeed = targetVspeed - this.velocity.y;
+    const tiltCos = Math.max(0.75, Math.cos(this.pitch) * Math.cos(this.roll));
+    const desiredTotalThrust = BABYLON.Scalar.Clamp(
+      (this.m * (this.g + errVspeed * 2.2)) / tiltCos,
+      0.25 * this.m * this.g,
+      2.1 * this.m * this.g
+    );
+    const baseW = BABYLON.Scalar.Clamp(
+      Math.sqrt(desiredTotalThrust / Math.max(1e-6, this.numRotors * this.effectiveB)),
+      this.wMin,
+      this.wMax
+    );
+
+    // Lazo interno de Actitud PID acotado para evitar empuje parásito al cabecear/alabear
     this.desiredYawRateCmd = desiredYawRate;
     const errRoll = desiredRoll - this.roll;
-    this.errIntRoll = BABYLON.Scalar.Clamp(this.errIntRoll + errRoll * dt, -0.6, 0.6);
+    this.errIntRoll = BABYLON.Scalar.Clamp(this.errIntRoll + errRoll * dt, -0.4, 0.4);
     const torqueRollZ = this.kpRoll * errRoll - this.kdRoll * this.rollRate + this.kiRoll * this.errIntRoll;
 
     const errPitch = desiredPitch - this.pitch;
-    this.errIntPitch = BABYLON.Scalar.Clamp(this.errIntPitch + errPitch * dt, -0.6, 0.6);
+    this.errIntPitch = BABYLON.Scalar.Clamp(this.errIntPitch + errPitch * dt, -0.4, 0.4);
     const torquePitchX = this.kpPitch * errPitch - this.kdPitch * this.pitchRate + this.kiPitch * this.errIntPitch;
 
     const errYawRate = desiredYawRate - this.yawRate;
-    this.errIntYaw = BABYLON.Scalar.Clamp(this.errIntYaw + errYawRate * dt, -0.5, 0.5);
+    this.errIntYaw = BABYLON.Scalar.Clamp(this.errIntYaw + errYawRate * dt, -0.4, 0.4);
     const torqueYawY = this.kpYaw * errYawRate + this.kiYaw * this.errIntYaw;
 
-    const baseW = this.wMin + collectiveThrottle * (this.wMax - this.wMin);
     const denomLift = Math.max(1e-4, this.numRotors * this.effectiveB * this.l * this.wHover);
     const denomYaw = Math.max(1e-4, this.numRotors * this.d * this.wHover);
+    const maxDiff = 0.14 * this.wHover;
 
-    const dW_roll = torqueRollZ / denomLift;
-    const dW_pitch = torquePitchX / denomLift;
-    const dW_yaw = torqueYawY / denomYaw;
+    const dW_roll = BABYLON.Scalar.Clamp(torqueRollZ / denomLift, -maxDiff, maxDiff);
+    const dW_pitch = BABYLON.Scalar.Clamp(torquePitchX / denomLift, -maxDiff, maxDiff);
+    const dW_yaw = BABYLON.Scalar.Clamp(torqueYawY / denomYaw, -maxDiff, maxDiff);
 
-    // Motor mixing para 4 o 8 rotores
     for (let i = 0; i < this.numRotors; i++) {
       const signRoll = i % 2 === 0 ? 1 : -1;
       const signPitch = i < this.numRotors / 2 ? -1 : 1;
